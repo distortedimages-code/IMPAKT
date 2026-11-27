@@ -1,0 +1,177 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --org: #F28A1E; --grey: #e4e4e0; --ink: #121312; --soft: #f7f7f4; }
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  canvas, svg, #txt, #flash, #lb { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #txt, #lb { pointer-events: none; }
+  .w { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: .82; text-transform: uppercase; font-family: 'Big Shoulders Display', sans-serif; font-weight: 900; }
+  .small { font-family: 'Saira', sans-serif; font-weight: 800; font-stretch: 112%; line-height: 1; }
+  .band { position: absolute; background: var(--grey); }
+  .tag { position: absolute; font: 400 32px/1 'Silkscreen', monospace; letter-spacing: .08em; color: var(--soft); background: var(--org); padding: 12px 16px 10px; white-space: nowrap; }
+  .chip { position: absolute; font: 800 44px/1 'Saira', sans-serif; font-stretch: 108%; letter-spacing: .04em; padding: 16px 22px 14px; white-space: nowrap; }
+  #lb .bar { position: absolute; left: 0; width: 1920px; height: 138px; background: #050505; }
+  #flash { opacity: 0; }
+</style></head>
+<body><div id="stage"><canvas id="cv" width="1920" height="1080"></canvas><svg id="gx" viewBox="0 0 1920 1080"></svg><div id="txt"></div><div id="flash"></div><div id="lb"><div class="bar" style="top:0"></div><div class="bar" style="bottom:0"></div></div></div>
+<script src="assets.js"></script><script src="tl.js"></script>
+<script>
+const SW = 1920, SH = 1080, FW = 2560, FH = 1440, S0 = 0.75, NS = 'http://www.w3.org/2000/svg';
+const BEAT = 60 / TL.bpm, BAR = 4 * BEAT, TOP = 138, BOT = SH - 138;          // the picture between the letterbox bars
+const ORG = '#F28A1E', GREY = '#e4e4e0', INK = '#121312', SOFT = '#f7f7f4';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, u) => a + (b - a) * u;
+const smooth = u => { u = clamp(u, 0, 1); return u * u * u * (u * (6 * u - 15) + 10); };
+const eout = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+const hash = n => { let x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const val = (v, u, d = 0) => v == null ? d : typeof v === 'function' ? v(u) : v;
+const cv = $('cv'), ctx = cv.getContext('2d');
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const off = mk(SW, SH), octx = off.getContext('2d'), tiny = mk(240, 135), tctx = tiny.getContext('2d'), prevC = mk(SW, SH), pctx = prevC.getContext('2d');
+// film grain: a few noise tiles, one a frame
+const grain = [0, 1, 2, 3].map(k => { const c = mk(480, 270), g = c.getContext('2d'), d = g.createImageData(480, 270); for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (hash(i * 0.37 + k * 911) - 0.5) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return c; });
+
+let CLIP = null; const imgs = new Map();
+async function clip() { if (!CLIP) { CLIP = await (await fetch('../clips/perf/clip.json')).json(); CLIP.frames.sort((a, b) => a.t - b.t); } return CLIP; }
+function frameAt(c) { const F = CLIP.frames; let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (F[m].t <= c) lo = m; else hi = m - 1; } return F[lo].n; }
+async function img(n) { if (imgs.has(n)) return imgs.get(n); const im = new Image(); im.src = '../clips/perf/f/' + n; await im.decode().catch(() => {}); imgs.set(n, im); if (imgs.size > 30) imgs.delete(imgs.keys().next().value); return im; }
+
+function fit(t) {
+  if (t.x != null) return { x: t.x, y: t.y, z: t.z || 1 };
+  const [x, y, w, h] = t.box, pad = t.pad || 1.3, ph = BOT - TOP;
+  let z = t.z || Math.min(t.zmax || 2.6, SW / (w * pad * S0), ph / (h * pad * S0)); z = Math.max(1, z);
+  let cx = x + w / 2, cy = y + h / 2;
+  if (t.at) { cx += (SW / 2 - t.at[0]) / (S0 * z); cy += (SH / 2 - t.at[1]) / (S0 * z); }
+  return { x: cx, y: cy, z };
+}
+// the camera: slow, eased moves (d in beats), a slow push, a breath of drift
+function camAt(sc, u, T) {
+  const K = sc.cam || [{ b: 0, t: { x: FW / 2, y: FH / 2, z: 1 } }];
+  let c = fit(K[0].t);
+  for (let i = 1; i < K.length; i++) {
+    const k = K[i]; if (u < k.b) break;
+    const tgt = fit(k.t), d = k.d == null ? 2 : k.d, e = d === 0 ? 1 : smooth((u - k.b) / d);
+    c = { x: lerp(c.x, tgt.x, e), y: lerp(c.y, tgt.y, e), z: Math.exp(lerp(Math.log(c.z), Math.log(tgt.z), e)) };
+  }
+  if (sc.push) c.z *= 1 + sc.push * u / 4;
+  const dr = sc.drift == null ? 1 : sc.drift;
+  c.x += dr * 7 * Math.sin(T * 0.53) / c.z; c.y += dr * 5 * Math.sin(T * 0.41 + 1.3) / c.z;
+  return c;
+}
+function xform(c) { const s = S0 * c.z; let tx = SW / 2 - c.x * s, ty = SH / 2 - c.y * s; tx = clamp(tx, SW - FW * s, 0); ty = clamp(ty, SH - FH * s, 0); return { s, tx, ty }; }
+const toStage = (X, b) => [b[0] * X.s + X.tx, b[1] * X.s + X.ty, b[2] * X.s, b[3] * X.s];
+function sceneAt(T) { const i = clamp(Math.floor(T / BAR), 0, TL.scenes.length - 1); return { sc: TL.scenes[i], i, u: (T - i * BAR) / BEAT }; }
+function clipTime(sc, u) { if (!sc.src) return null; const [bar, b0] = sc.src[0]; return TL.V0 + BAR * bar + BEAT * u; }
+
+// the shot of a scene at beat u, on a canvas: the frame under the camera, depth of field round a focus, flicker
+async function drawShot(g, sc, u, T) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.globalCompositeOperation = 'source-over';
+  g.fillStyle = sc.bg || '#000'; g.fillRect(0, 0, SW, SH);
+  const c = clipTime(sc, u); if (c == null || sc.shot === false) return null;
+  const im = await img(frameAt(c)), X = xform(camAt(sc, u, T));
+  g.setTransform(X.s, 0, 0, X.s, X.tx, X.ty); g.drawImage(im, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0);
+  const dof = val(sc.dof, u);
+  if (dof > 0.01) {
+    // blurred copy (down to a tiny canvas and back), the focus left sharp through a soft elliptic mask
+    octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalCompositeOperation = 'source-over'; octx.clearRect(0, 0, SW, SH); octx.drawImage(cv === g.canvas ? cv : g.canvas, 0, 0);
+    tctx.imageSmoothingEnabled = true; tctx.drawImage(g.canvas, 0, 0, 240, 135);
+    g.globalAlpha = dof; g.imageSmoothingEnabled = true; g.drawImage(tiny, 0, 0, SW, SH); g.globalAlpha = 1;
+    const f = sc.focus ? toStage(X, sc.focus) : [SW * 0.25, SH * 0.25, SW * 0.5, SH * 0.5];
+    const cx = f[0] + f[2] / 2, cy = f[1] + f[3] / 2, rx = f[2] * 0.62 + 60, ry = f[3] * 0.62 + 60;
+    octx.globalCompositeOperation = 'destination-in'; octx.save(); octx.translate(cx, cy); octx.scale(rx, ry);
+    const gr = octx.createRadialGradient(0, 0, 0.55, 0, 0, 1); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    octx.fillStyle = gr; octx.fillRect(-4, -4, 8, 8); octx.restore(); octx.globalCompositeOperation = 'source-over';
+    g.drawImage(off, 0, 0);
+  }
+  // age: the picture flickers and wavers like worn film
+  const ag = val(sc.age, u);
+  if (ag > 0) {
+    const n = Math.floor(T * 24), fl = 1 - ag * (0.18 * hash(n) + (hash(n * 3.7) > 0.93 ? 0.35 : 0));
+    g.fillStyle = `rgba(0,0,0,${1 - fl})`; g.fillRect(0, 0, SW, SH);
+    g.globalCompositeOperation = 'saturation'; g.fillStyle = `rgba(128,128,128,${0.55 * ag})`; g.fillRect(0, 0, SW, SH); g.globalCompositeOperation = 'source-over';
+  }
+  const dim = val(sc.dim, u); if (dim > 0) { g.fillStyle = `rgba(12,12,12,${dim})`; g.fillRect(0, 0, SW, SH); }
+  return X;
+}
+
+// --- words
+const mctx = document.createElement('canvas').getContext('2d');
+const measure = (font, text) => { mctx.font = font; return mctx.measureText(text).width; };
+function word(host, w, u) {
+  const tau = w.cont ? 99 : (u - w.b) * BEAT, left = (w.b + (w.d || 2) - u) * BEAT;
+  const fin = eout(tau / (w.fin || 0.9)), fout = w.out === 'cut' ? 1 : clamp(left / (w.fout || 0.45), 0, 1), a = Math.min(fin, fout);
+  if (a <= 0) return;
+  const style = w.style || 'big';
+  if (style === 'lower') {
+    // a light grey band across the lower picture, the words in orange inside it; both revealed from the left
+    const h = w.h || 230, y = BOT - h - (w.gap == null ? 46 : w.gap), x0 = w.x0 || 0, bw = w.bw ? SW * w.bw : (x0 ? SW - x0 : SW * 0.72);
+    const band = document.createElement('div'); band.className = 'band';
+    band.style.cssText = `left:${x0}px;top:${y}px;width:${bw}px;height:${h}px;overflow:hidden;clip-path:inset(0 ${(1 - eout(tau / 0.7)) * 100}% 0 0);opacity:${fout}`;
+    host.appendChild(band);
+    const ls = lerp(0.07, 0.02, eout(tau / 1.4));
+    const size = w.size || Math.min(h * 0.86, (bw - 230) / (measure("900 100px 'Big Shoulders Display'", w.text) / 100 + 0.07 * w.text.length));
+    const d = document.createElement('div'); d.className = 'w'; d.textContent = w.text;
+    d.style.cssText = `font-size:${size}px;color:${w.color || ORG};letter-spacing:${ls}em;opacity:${fin};transform:translate(110px, ${h / 2 - size * 0.41 + (1 - fin) * 24}px)`;
+    band.appendChild(d); return;
+  }
+  // big: a word at (x, y), its letters closing in as it settles; or small text
+  const font = style === 'small' ? `800 100px 'Saira'` : `900 100px 'Big Shoulders Display'`;
+  const size = w.size || Math.min(w.hmax || 520, (w.w || 1500) / (measure(font, w.text) / 100));
+  const d = document.createElement('div'); d.className = 'w' + (style === 'small' ? ' small' : ''); d.textContent = w.text;
+  const ls = style === 'small' ? (w.ls || 0.2) : lerp(w.ls0 == null ? 0.16 : w.ls0, w.ls1 == null ? 0.03 : w.ls1, eout(tau / (w.track || 2.2)));
+  d.style.fontSize = size + 'px'; d.style.letterSpacing = ls + 'em'; d.style.color = w.color || SOFT;
+  host.appendChild(d);
+  const bw = d.offsetWidth, bh = d.offsetHeight, cx = w.x != null ? w.x : SW / 2, cy = w.y != null ? w.y : SH / 2;
+  const blur = (1 - fin) * (w.blur == null ? 10 : w.blur);
+  d.style.transform = `translate(${w.align === 'left' ? cx : cx - bw / 2}px, ${cy - bh / 2 + (1 - fin) * 16}px)`;
+  d.style.opacity = a; if (blur > 0.3) d.style.filter = `blur(${blur}px)`;
+}
+function tag(host, t, u, X) {
+  const tau = (u - t.b) * BEAT, left = (t.b + (t.d || 1) - u) * BEAT, a = Math.min(eout(tau / 0.5), clamp(left / 0.35, 0, 1)); if (a <= 0) return;
+  const d = document.createElement('div'); d.className = 'tag'; d.textContent = t.text; host.appendChild(d);
+  const r = toStage(X, t.box), w = d.offsetWidth, h = d.offsetHeight;
+  let x = r[0] + r[2] / 2 - w / 2, y = t.side === 'below' ? r[1] + r[3] + 22 : r[1] - h - 22;
+  x = clamp(x, 24, SW - 24 - w); y = clamp(y, TOP + 16, BOT - 16 - h);
+  d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.opacity = a;
+  if (t.ring) { const p = 12, rc = document.createElementNS(NS, 'rect'); rc.setAttribute('x', r[0] - p); rc.setAttribute('y', r[1] - p); rc.setAttribute('width', r[2] + 2 * p); rc.setAttribute('height', r[3] + 2 * p); rc.setAttribute('rx', 10); rc.setAttribute('fill', 'none'); rc.setAttribute('stroke', ORG); rc.setAttribute('stroke-width', 6); rc.setAttribute('opacity', a); $('gx').appendChild(rc); }
+}
+
+const fontsReady = Promise.all(["900 100px 'Big Shoulders Display'", "400 40px 'Silkscreen'", "800 40px 'Saira'"].map(f => document.fonts.load(f, 'ÉHALO ÂÎé’♭ 0123'))).catch(() => {});
+async function render(T) {
+  await fontsReady; await clip();
+  const { sc, i, u } = sceneAt(T);
+  const X = await drawShot(ctx, sc, u, T);
+  // the cross-dissolve from the scene before (its shot carried on under this one)
+  const xf = sc.xf == null ? 0 : sc.xf;
+  if (xf > 0 && u < xf && i > 0) {
+    const pv = TL.scenes[i - 1];
+    pctx.drawImage(cv, 0, 0);                                      // this scene, kept
+    await drawShot(ctx, pv, u + 4, T);                              // the one before, on
+    ctx.globalAlpha = smooth(u / xf); ctx.drawImage(prevC, 0, 0); ctx.globalAlpha = 1;
+  }
+  // graphics
+  const gx = $('gx'); gx.innerHTML = '';
+  const Xs = X || xform({ x: FW / 2, y: FH / 2, z: 1 });
+  for (const g of [].concat(sc.gfx || [])) { const fn = window.GFX[g.fn || g]; if (fn && (g.b == null || (u >= g.b && u < g.b + (g.d || 4)))) await fn({ ctx, gx, u, T, sc, X: Xs, g, BEAT }); }
+  // grain, vignette
+  ctx.save(); ctx.globalAlpha = sc.grain == null ? 0.07 : sc.grain; ctx.globalCompositeOperation = 'overlay'; ctx.drawImage(grain[Math.floor(T * 24) % 4], 0, 0, SW, SH); ctx.restore();
+  if (sc.vignette !== false) { const vg = ctx.createRadialGradient(SW / 2, SH / 2, SH * 0.35, SW / 2, SH / 2, SH * 1.05); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(0,0,0,${sc.shot === false ? 0.18 : 0.42})`); ctx.fillStyle = vg; ctx.fillRect(0, 0, SW, SH); }
+  // words, tags
+  const host = $('txt'); host.innerHTML = '';
+  for (const w of sc.words || []) if (u >= w.b && u < w.b + (w.d || 2)) word(host, w, u);
+  for (const t of sc.tags || []) if (u >= t.b && u < t.b + (t.d || 1)) tag(host, t, u, Xs);
+  // fades: from and to a colour
+  let f = 0, col = '#000';
+  for (const fl of sc.fade || []) { const k = u < fl.b ? 0 : u > fl.b + fl.d ? (fl.hold ? 1 : 0) : (fl.dir === 'in' ? 1 - smooth((u - fl.b) / fl.d) : smooth((u - fl.b) / fl.d)); if (k > f) { f = k; col = fl.color || '#000'; } }
+  $('flash').style.opacity = f; $('flash').style.background = col;
+  $('lb').style.display = sc.letterbox === false ? 'none' : '';
+  await document.fonts.ready;
+  return true;
+}
+window.render = render;
+</script>
+<script src="gfx.js"></script>
+</body></html>
