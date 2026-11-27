@@ -1,0 +1,165 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --red: #E9472B; --org: #F28A1E; --yel: #E2B414; --grn: #3FAE6A; --ink: #121312; --paper: #d9dad6; --lcd: #0f100f; --soft: #f2f2ee; }
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); }
+  #shot { position: absolute; left: 0; top: 0; width: 2560px; height: 1440px; transform-origin: 0 0; will-change: transform; }
+  #dim { position: absolute; inset: 0; background: #0b0c0b; opacity: 0; pointer-events: none; }
+  #anim { position: absolute; inset: 0; }
+  #fx { position: absolute; inset: 0; pointer-events: none; }
+  #txt { position: absolute; inset: 0; pointer-events: none; }
+  #fade { position: absolute; inset: 0; background: #0b0c0b; opacity: 0; }
+  .silk { font-family: 'Silkscreen', monospace; letter-spacing: .06em; }
+  /* a motion card: black, a key word in colour, the sentence in white */
+  .card { position: absolute; display: flex; align-items: center; gap: 18px; padding: 18px 28px 18px 22px; background: var(--ink); color: var(--soft);
+    border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.28); font: 600 34px/1.15 'Saira', sans-serif; font-stretch: 105%; white-space: nowrap; }
+  .card .k { font: 400 24px/1 'Silkscreen', monospace; letter-spacing: .06em; color: var(--org); padding: 6px 10px; border: 2px solid currentColor; border-radius: 4px; }
+  .card .d { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+  .card small { display: block; font: 500 24px/1.2 'Saira', sans-serif; color: #b9bab4; margin-top: 4px; }
+  .chap { position: absolute; left: 64px; top: 52px; display: flex; gap: 14px; align-items: center; padding: 12px 20px; background: var(--ink); color: var(--soft); border-radius: 6px;
+    font: 400 24px/1 'Silkscreen', monospace; letter-spacing: .08em; }
+  .chap b { color: var(--red); font-weight: 400; }
+  .big { position: absolute; color: var(--soft); text-align: center; left: 0; right: 0; }
+</style></head>
+<body><div id="stage"><img id="shot" alt=""><div id="dim"></div><svg id="anim" width="1920" height="1080" viewBox="0 0 1920 1080"></svg><svg id="fx" width="1920" height="1080" viewBox="0 0 1920 1080"></svg><div id="txt"></div><div id="fade"></div></div>
+<script src="layout.js"></script><script src="timeline.js"></script>
+<script>
+const S0 = 0.75, SW = 1920, SH = 1080;
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = u => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+const eout = u => 1 - Math.pow(1 - u, 3);
+const lerp = (a, b, u) => a + (b - a) * u;
+const NS = 'http://www.w3.org/2000/svg';
+const clips = {};
+async function loadClip(name) { if (!clips[name]) clips[name] = await (await fetch(`../clips/${name}/clip.json`)).json(); return clips[name]; }
+// the frame of a clip on screen at clip time c (the latest one at or before it)
+function frameAt(clip, c) { const F = clip.frames; let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (F[m].t <= c) lo = m; else hi = m - 1; } return F[lo].n; }
+// a scene's time -> its clip's time, through its segments (played at 1x, back to back)
+function clipTime(sc, u) { let acc = 0; for (const [a, b] of sc.segs) { const d = b - a; if (u < acc + d || [a, b] === sc.segs[sc.segs.length - 1]) return a + (u - acc); acc += d; } const l = sc.segs[sc.segs.length - 1]; return l[1]; }
+// the camera: keys {t, x, y, z} (or {t, box, pad}), eased between them
+function camAt(sc, u) {
+  const K = (sc.cam && sc.cam.length ? sc.cam : [{ t: 0, z: 1 }]).map(k => k.box ? Object.assign({}, k, fitBox(k.box, k.pad, k.zmax)) : k);
+  const full = k => ({ x: k.x == null ? 1280 : k.x, y: k.y == null ? 720 : k.y, z: k.z == null ? 1 : k.z });
+  if (u <= K[0].t) return full(K[0]);
+  for (let i = 1; i < K.length; i++) if (u < K[i].t) {
+    const a = full(K[i - 1]), b = full(K[i]), d = K[i].dur || Math.min(1.1, K[i].t - K[i - 1].t), s = K[i].t - d;
+    if (u <= s) return a;
+    const e = ease((u - s) / d);
+    return { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), z: Math.exp(lerp(Math.log(a.z), Math.log(b.z), e)) };
+  }
+  return full(K[K.length - 1]);
+}
+function fitBox(b, pad = 1.35, zmax = 2.2) { const [x, y, w, h] = b; const z = Math.min(zmax, SW / (w * pad * S0), SH / (h * pad * S0)); return { x: x + w / 2, y: y + h / 2, z: Math.max(1, z) }; }
+function camXform(c) {
+  const s = S0 * c.z; let tx = SW / 2 - c.x * s, ty = SH / 2 - c.y * s;
+  tx = clamp(tx, SW - 2560 * s, 0); ty = clamp(ty, SH - 1440 * s, 0);
+  return { s, tx, ty };
+}
+// a box of the frame -> stage pixels under the camera
+const toStage = (X, b) => [b[0] * X.s + X.tx, b[1] * X.s + X.ty, b[2] * X.s, b[3] * X.s];
+// how far in an item is: 0 before, 1 held, back to 0 after (enter / exit seconds)
+function life(u, t, d, ein = 0.45, eex = 0.35) { if (u < t || u > t + d) return 0; return Math.min(1, (u - t) / ein, (t + d - u) / eex); }
+
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+// texts: cards, the chapter tag, big titles
+function drawTexts(sc, u, X) {
+  const host = $('txt'); host.innerHTML = '';
+  const fx = $('fx'); fx.innerHTML = '';
+  if (sc.chapter) {
+    const a = life(u, 0.3, sc.chapterDur || 3.6, 0.5, 0.45);
+    if (a > 0) { const d = document.createElement('div'); d.className = 'chap'; d.innerHTML = sc.chapter; d.style.opacity = a; d.style.transform = `translateX(${(1 - eout(a)) * -40}px)`; host.appendChild(d); }
+  }
+  for (const it of sc.texts || []) {
+    const a = life(u, it.t, it.d, it.ein || 0.45, it.eex || 0.35);
+    if (a <= 0) continue;
+    if (it.ring) {                                   // a ring drawn round a part of the frame
+      const r = toStage(X, it.ring), p = it.rpad || 14, cx = r[0] + r[2] / 2, cy = r[1] + r[3] / 2;
+      const rx = r[2] / 2 + p, ry = r[3] / 2 + p, len = Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+      const shape = it.rect ? el('rect', { x: r[0] - p, y: r[1] - p, width: r[2] + 2 * p, height: r[3] + 2 * p, rx: 14 }, fx) : el('ellipse', { cx, cy, rx, ry }, fx);
+      const L = it.rect ? 2 * (r[2] + r[3] + 4 * p) : len;
+      shape.setAttribute('fill', 'none'); shape.setAttribute('stroke', it.color || '#E9472B'); shape.setAttribute('stroke-width', 6);
+      shape.setAttribute('stroke-dasharray', L); shape.setAttribute('stroke-dashoffset', L * (1 - eout(Math.min(1, a * 1.3))));
+      shape.setAttribute('opacity', Math.min(1, a * 2));
+      if (!it.text) continue;
+    }
+    if (it.arrow) {                                  // an arrow from one part of the frame to another
+      const a0 = toStage(X, it.arrow[0]), a1 = toStage(X, it.arrow[1]);
+      const x0 = a0[0] + a0[2] / 2, y0 = a0[1] + a0[3] * 0.1, x1 = a1[0] + a1[2] / 2, y1 = a1[1] + a1[3] * 0.1, mx = (x0 + x1) / 2, my = Math.min(y0, y1) - 140;
+      const path = el('path', { d: `M${x0} ${y0} Q${mx} ${my} ${x1} ${y1}`, fill: 'none', stroke: it.color || '#E9472B', 'stroke-width': 7, 'stroke-linecap': 'round' }, fx);
+      const L = path.getTotalLength(); path.setAttribute('stroke-dasharray', L); path.setAttribute('stroke-dashoffset', L * (1 - eout(Math.min(1, a * 1.2))));
+      if (a > 0.6) { const ang = Math.atan2(y1 - my, x1 - mx); const h = 26; el('path', { d: `M${x1} ${y1} L${x1 - h * Math.cos(ang - 0.45)} ${y1 - h * Math.sin(ang - 0.45)} M${x1} ${y1} L${x1 - h * Math.cos(ang + 0.45)} ${y1 - h * Math.sin(ang + 0.45)}`, stroke: it.color || '#E9472B', 'stroke-width': 7, 'stroke-linecap': 'round', fill: 'none' }, fx); }
+      if (!it.text) continue;
+    }
+    if (it.big) {                                    // a big title
+      const d = document.createElement('div'); d.className = 'big'; d.style.top = (it.y || 420) + 'px'; d.innerHTML = it.text; d.style.font = it.font || "900 180px/1 'Big Shoulders Display', sans-serif";
+      d.style.color = it.color || 'var(--soft)'; d.style.letterSpacing = it.ls || '.02em';
+      d.style.opacity = Math.min(1, a * 1.5); d.style.transform = `translateY(${(1 - eout(a)) * 40}px)`; d.style.clipPath = `inset(0 0 ${(1 - eout(Math.min(1, a * 1.2))) * 100}% 0)`;
+      host.appendChild(d); continue;
+    }
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = (it.dot ? `<span class="d" style="background:${it.dot}"></span>` : '') + (it.k ? `<span class="k" style="color:${it.kc || 'var(--org)'}">${it.k}</span>` : '') + `<span>${it.text}${it.sub ? `<small>${it.sub}</small>` : ''}</span>`;
+    let x = 72, y = SH - 72;                         // bottom-left by default
+    host.appendChild(d);
+    const w = d.offsetWidth, h = d.offsetHeight;
+    if (it.pos === 'br') { x = SW - 72 - w; }
+    else if (it.pos === 'tr') { x = SW - 72 - w; y = 72 + h; }
+    else if (it.pos === 'tl') { y = 72 + h; }
+    else if (it.pos === 'bc') { x = (SW - w) / 2; }
+    else if (Array.isArray(it.pos)) { x = it.pos[0]; y = it.pos[1] + h; }
+    else if (it.near) {                              // next to a part of the frame, kept on screen
+      const r = toStage(X, it.near); const side = it.side || 'right';
+      if (side === 'right') { x = r[0] + r[2] + 30; y = r[1] + r[3] / 2 + h / 2; }
+      else if (side === 'left') { x = r[0] - 30 - w; y = r[1] + r[3] / 2 + h / 2; }
+      else if (side === 'below') { x = r[0] + r[2] / 2 - w / 2; y = r[1] + r[3] + 26 + h; }
+      else { x = r[0] + r[2] / 2 - w / 2; y = r[1] - 26; }
+      x = clamp(x, 40, SW - 40 - w); y = clamp(y, 40 + h, SH - 40);
+    }
+    const n = it.n != null ? it.n : (it.t * 7) % 3;
+    d.style.left = x + 'px'; d.style.top = (y - h) + 'px';
+    const e = eout(a);
+    d.style.clipPath = `inset(0 ${(1 - Math.min(1, e * 1.15)) * 100}% 0 0 round 8px)`;
+    d.style.transform = `translateY(${(1 - e) * 18}px)`;
+    d.style.opacity = Math.min(1, a * 2.5);
+  }
+}
+
+// every face loaded before the first frame (a face is fetched only once text asks for it)
+const fontsReady = Promise.all(["900 100px 'Big Shoulders Display'", "800 100px 'Big Shoulders Display'", "400 40px 'Silkscreen'", "600 40px 'Saira'", "500 40px 'Saira'",
+  "400 40px 'Martian Mono'", "700 40px 'Sofia Sans Extra Condensed'"].map(f => document.fonts.load(f, 'ÉRAM éè’ 0123'))).catch(() => {});
+async function render(T) {
+  await fontsReady;
+  const tl = TIMELINE; let acc = 0, sc = tl.scenes[tl.scenes.length - 1], u = sc.dur, found = false;
+  for (const s of tl.scenes) { if (T < acc + s.dur) { sc = s; u = T - acc; found = true; break; } acc += s.dur; }
+  // the shot
+  const img = $('shot');
+  let X = { s: S0, tx: 0, ty: 0 };
+  if (sc.clip) {
+    const clip = await loadClip(sc.clip);
+    const c = clipTime(sc, u), src = `../clips/${sc.clip}/f/${frameAt(clip, c)}`;
+    if (img.dataset.src !== src) { img.src = src; img.dataset.src = src; await img.decode().catch(() => {}); }
+    img.style.display = '';
+    X = camXform(camAt(sc, u));
+    img.style.transform = `translate(${X.tx}px, ${X.ty}px) scale(${X.s})`;
+  } else img.style.display = 'none';
+  $('stage').style.background = sc.bg || 'var(--paper)';
+  $('dim').style.opacity = sc.dim ? sc.dim(u) : 0;
+  // the animation layer
+  const A = $('anim'); A.innerHTML = '';
+  if (sc.anim && window.ANIM[sc.anim]) window.ANIM[sc.anim](A, u, sc, X);
+  if (sc.inset) for (const ins of sc.inset) { const a = life(u, ins.t, ins.d, 0.5, 0.4); if (a > 0) window.ANIM[ins.anim](A, u - ins.t, Object.assign({ a }, ins), X); }
+  drawTexts(sc, u, X);
+  // the cut between scenes: a short dip through black
+  const fin = sc.fadeIn != null ? sc.fadeIn : 0.25, fout = sc.fadeOut != null ? sc.fadeOut : 0.25;
+  let f = 0; if (u < fin) f = 1 - u / fin; if (u > sc.dur - fout) f = Math.max(f, (u - (sc.dur - fout)) / fout);
+  $('fade').style.opacity = clamp(f, 0, 1);
+  await document.fonts.ready;
+  return true;
+}
+window.render = render;
+</script>
+<script src="anim.js"></script>
+</body></html>
