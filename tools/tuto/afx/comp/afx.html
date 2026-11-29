@@ -1,0 +1,262 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --red: #E9472B; --org: #F28A1E; --yel: #E2B414; --grn: #3FAE6A; --ink: #121312; --paper: #dadcdb; --soft: #f2f2ee; }
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  canvas, svg, #txt, #flash { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #txt { pointer-events: none; }
+  .w { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: .8; transform-origin: 50% 50%; text-transform: uppercase; }
+  .slam { font-family: 'Big Shoulders Display', sans-serif; font-weight: 900; letter-spacing: -.005em; color: var(--soft); }
+  .pix { font-family: 'Silkscreen', monospace; font-weight: 400; letter-spacing: .02em; color: var(--soft); line-height: 1; }
+  .small { font-family: 'Saira', sans-serif; font-weight: 800; font-stretch: 112%; letter-spacing: .14em; color: var(--soft); line-height: 1; }
+  .echo { color: transparent !important; -webkit-text-stroke: 3px rgba(242,242,238,.55); }
+  .band { position: absolute; left: 0; top: 0; }
+  .tag { position: absolute; font: 400 34px/1 'Silkscreen', monospace; letter-spacing: .08em; color: var(--ink); background: var(--soft); padding: 12px 16px 10px; white-space: nowrap; }
+  .tag.red { background: var(--red); color: var(--soft); }
+  .tag.amb { background: var(--yel); color: var(--ink); }
+  .tag.ink { background: var(--ink); color: var(--soft); }
+  #flash { opacity: 0; }
+</style></head>
+<body><div id="stage"><canvas id="cv" width="1920" height="1080"></canvas><svg id="gx" viewBox="0 0 1920 1080"></svg><div id="txt"></div><svg id="gt" viewBox="0 0 1920 1080"></svg><div id="flash"></div></div>
+<script src="assets.js"></script><script src="tl.js"></script>
+<script>
+// IMPAKT · AFX teaser compositor: each output frame drawn from the time alone (window.render(T)), 160 BPM, a bar 1.5 s.
+// Scenes last whole bars; their pictures and their sound are pieces of the takes, always at the same place in the bar.
+const SW = 1920, SH = 1080, FW = 2560, FH = 2116, S0 = 0.75, NS = 'http://www.w3.org/2000/svg';
+const BEAT = 60 / TL.bpm, BAR = 4 * BEAT;
+const PAPER = '#dadcdb';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, u) => a + (b - a) * u;
+const expo = u => u >= 1 ? 1 : 1 - Math.pow(2, -10 * u);
+const smooth = u => { u = clamp(u, 0, 1); return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+const backOut = u => { const c = 1.9; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); };
+const hash = n => { let x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const val = (v, u, d = 0) => v == null ? d : typeof v === 'function' ? v(u) : v;
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const cv = $('cv'), ctx = cv.getContext('2d');
+const off = mk(SW, SH), octx = off.getContext('2d');
+const half = mk(960, 540), hctx = half.getContext('2d');
+const chan = [0, 1, 2].map(() => mk(SW, SH));
+
+// the scenes on the output clock
+let t = 0; for (const sc of TL.scenes) { sc.len = sc.len || 1; sc.t0 = t; t += sc.len * BAR; }
+const TOTAL = t;
+function sceneAt(T) {
+  let i = TL.scenes.length - 1; while (i > 0 && TL.scenes[i].t0 > T + 1e-9) i--;
+  const sc = TL.scenes[i]; return { sc, i, u: (T - sc.t0) / BEAT };
+}
+// the takes: frames by time (each on its own visual grid)
+const CL = {};
+async function loadClips() {
+  for (const name of Object.keys(TL.clips)) if (!CL[name]) { const c = await (await fetch(`../clips/${name}/clip.json`)).json(); c.frames.sort((a, b) => a.t - b.t); CL[name] = c; }
+}
+function frameAt(name, tt) { const F = CL[name].frames; let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (F[m].t <= tt) lo = m; else hi = m - 1; } return F[lo].n; }
+const imgs = new Map();
+async function img(name, n) {
+  const k = name + '/' + n; if (imgs.has(k)) return imgs.get(k);
+  const im = new Image(); im.src = `../clips/${name}/f/${n}`; await im.decode().catch(() => {});
+  imgs.set(k, im); if (imgs.size > 60) imgs.delete(imgs.keys().next().value);
+  return im;
+}
+// src entries: [clip, bar, b0, b1, cb, flags]: scene beats b0..b1 show (and play) the clip's bar from its beat cb (b0 if
+// none); flags 'a': sound only, 'v': picture only, 'f': the picture held at cb
+function srcAt(sc, u) {
+  const L = (sc.src || []).filter(s => !(s[5] || '').includes('a'));
+  for (const s of L) if (u >= s[2] && u < s[3]) return s;
+  const last = L[L.length - 1]; return last && u >= last[3] - 1e-6 ? last : null;
+}
+function clipTime(sc, u) {
+  const s = srcAt(sc, u); if (!s) return null;
+  const cb = s[4] != null ? s[4] : s[2], hold = (s[5] || '').includes('f');
+  return { name: s[0], t: TL.clips[s[0]].V0 + BAR * s[1] + BEAT * (hold ? cb : cb + (u - s[2])) };
+}
+
+// the camera: a box of the frame to frame (z at most zmax; z below 1 shows the whole page, on its grey)
+const FULL = [262, 0, 2036, 2010];
+function fit(t) {
+  if (t === 'full') t = { box: FULL, pad: 1.04 };
+  if (t.x != null) return { x: t.x, y: t.y, z: t.z || 1 };
+  const [x, y, w, h] = t.box, pad = t.pad || 1.25;
+  let z = t.z || Math.min(t.zmax || 3, SW / (w * pad * S0), SH / (h * pad * S0));
+  let cx = x + w / 2, cy = y + h / 2;
+  if (t.at) { cx += (SW / 2 - t.at[0]) / (S0 * z); cy += (SH / 2 - t.at[1]) / (S0 * z); }
+  return { x: cx, y: cy, z };
+}
+function camAt(sc, u, noPulse) {
+  const K = sc.cam || [{ b: 0, t: 'full' }];
+  let c = fit(K[0].t);
+  for (let i = 1; i < K.length; i++) {
+    const k = K[i]; if (u < k.b) break;
+    const tg = fit(k.t), d = k.d == null ? 0.3 : k.d, e = k.ease === 'cut' || d === 0 ? 1 : (k.ease === 'smooth' ? smooth : expo)(clamp((u - k.b) / d, 0, 1));
+    c = { x: lerp(c.x, tg.x, e), y: lerp(c.y, tg.y, e), z: Math.exp(lerp(Math.log(c.z), Math.log(tg.z), e)) };
+  }
+  if (sc.push) c.z *= 1 + val(sc.push, u) * u / 4;
+  // the kick's pulse: a zoom that jumps on the given beats and falls back
+  const p = sc.pulse; if (p && !noPulse) { const amt = val(p.amt != null ? p.amt : p, u); let dt = 1e9; for (const bb of (p.beats || pulseBeats(sc))) { const q = (((u % 4) + 4) % 4) - bb; if (q >= 0 && q < dt) dt = q; } if (amt && dt < 1e8) c.z *= 1 + amt * Math.exp(-dt * BEAT / 0.07); }
+  return c;
+}
+const KICKS = [0, 1.75, 2.5, 3.25];
+const pulseBeats = sc => sc.kicks || KICKS;
+function xform(c, sh) {
+  const s = S0 * c.z; let tx = SW / 2 - c.x * s, ty = SH / 2 - c.y * s;
+  if (FW * s > SW) tx = clamp(tx, SW - FW * s, 0);
+  if (FH * s > SH) ty = clamp(ty, SH - FH * s, 0);
+  return { s, tx: tx + (sh ? sh[0] : 0), ty: ty + (sh ? sh[1] : 0) };
+}
+const toStage = (X, b) => [b[0] * X.s + X.tx, b[1] * X.s + X.ty, b[2] * X.s, b[3] * X.s];
+
+// --- effects on the picture
+function rgbSplit(d) {
+  octx.clearRect(0, 0, SW, SH); octx.drawImage(cv, 0, 0);
+  ['#f00', '#0f0', '#00f'].forEach((col, i) => { const g = chan[i].getContext('2d'); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, SW, SH); g.drawImage(off, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = col; g.fillRect(0, 0, SW, SH); });
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH); ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(chan[0], -d, 0); ctx.drawImage(chan[1], 0, 0); ctx.drawImage(chan[2], d, 0); ctx.restore();
+}
+function bands(seed, n, amp, tint) {
+  octx.clearRect(0, 0, SW, SH); octx.drawImage(cv, 0, 0);
+  for (let i = 0; i < n; i++) {
+    const y = Math.floor(hash(seed + i) * SH), h = 6 + Math.floor(hash(seed + i + 50) * 110), dx = (hash(seed + i + 99) - .5) * 2 * amp;
+    ctx.drawImage(off, 0, y, SW, h, dx, y, SW, h);
+    if (tint && hash(seed + i + 7) > 0.6) { ctx.fillStyle = hash(seed + i + 3) > 0.5 ? 'rgba(233,71,43,.55)' : 'rgba(226,180,20,.45)'; ctx.fillRect(0, y, SW, Math.max(3, h / 5)); }
+  }
+}
+// blocks of the picture moved about (a broken stream)
+function tear(seed, n, amp) {
+  octx.clearRect(0, 0, SW, SH); octx.drawImage(cv, 0, 0);
+  for (let i = 0; i < n; i++) {
+    const w = 120 + hash(seed + i * 3) * 600, h = 40 + hash(seed + i * 5) * 220, x = hash(seed + i * 7) * (SW - w), y = hash(seed + i * 11) * (SH - h);
+    ctx.drawImage(off, x, y, w, h, x + (hash(seed + i * 13) - .5) * amp, y + (hash(seed + i * 17) - .5) * amp * 0.3, w, h);
+  }
+}
+function invert() { octx.clearRect(0, 0, SW, SH); octx.drawImage(cv, 0, 0); ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = 'invert(1)'; ctx.drawImage(off, 0, 0); ctx.filter = 'none'; ctx.restore(); }
+// the optics (the calm end): a true blur, done at half size and drawn back smooth
+function blurAll(r) {
+  hctx.setTransform(1, 0, 0, 1, 0, 0); hctx.filter = `blur(${(r / 2).toFixed(2)}px)`; hctx.clearRect(0, 0, 960, 540); hctx.drawImage(cv, 0, 0, 960, 540); hctx.filter = 'none';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(half, 0, 0, SW, SH); ctx.restore();
+}
+function grain(T, a) {
+  const n = Math.floor(T * 60); ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#fff';
+  for (let i = 0; i < 900; i++) { const x = hash(n * 13 + i) * SW, y = hash(n * 7 + i * 3) * SH; ctx.fillRect(x, y, 2, 2); }
+  ctx.restore();
+}
+
+// --- words
+const FONT = { slam: "900 100px 'Big Shoulders Display'", pix: "400 100px 'Silkscreen'", small: "800 100px 'Saira'" };
+const mctx = document.createElement('canvas').getContext('2d');
+function measure(style, text) { mctx.font = FONT[style] || FONT.slam; return mctx.measureText(text).width / 100; }
+function drawWord(host, w, u) {
+  const tau = (u - w.b) * BEAT, style = w.style || 'slam';
+  const wid = w.w || (style === 'small' ? 900 : 1640);
+  let size = w.size || Math.min(w.hmax || 560, wid / Math.max(0.01, measure(style, w.text)));
+  const d = document.createElement('div'); d.className = 'w ' + style;
+  d.textContent = w.text; d.style.fontSize = size + 'px';
+  if (w.color) d.style.color = w.color;
+  if (w.ls != null) d.style.letterSpacing = w.ls + 'em';
+  host.appendChild(d);
+  const bw = d.offsetWidth, bh = d.offsetHeight;
+  const cx = w.x != null ? w.x : SW / 2, cy = w.y != null ? w.y : SH / 2;
+  let sc = 1, sx = 1, blur = 0, op = 1, dy = 0, dx = 0;
+  const kind = w.anim || (style === 'small' ? 'rise' : 'slam');
+  if (kind === 'slam') { const e = expo(clamp(tau / 0.12, 0, 1)); sc = lerp(1.7, 1, e); blur = (1 - e) * 16; op = clamp(tau / 0.025, 0, 1); }
+  if (kind === 'punch') { const e = backOut(clamp(tau / 0.16, 0, 1)); sc = lerp(0.3, 1, e); op = clamp(tau / 0.02, 0, 1); }
+  if (kind === 'mirror') { const e = backOut(clamp(tau / 0.25, 0, 1)); sx = lerp(-1, 1, e); op = clamp(tau / 0.03, 0, 1); }
+  if (kind === 'rise') { const e = expo(clamp(tau / 0.25, 0, 1)); dy = (1 - e) * 40; op = e; }
+  if (kind === 'slide') { const e = expo(clamp(tau / 0.18, 0, 1)); dx = (1 - e) * (w.from || -1) * 900; op = clamp(tau / 0.03, 0, 1); }
+  if (kind === 'calm') { const e = smooth(clamp(tau / (w.fin || 1.4), 0, 1)); blur = (1 - e) * 22; op = e; sc = 1.06 - 0.06 * e; if (w.track) d.style.letterSpacing = lerp(w.track[0], w.track[1], smooth(clamp((u - w.b) / (w.d || 4), 0, 1))) + 'em'; }
+  const end = w.b + (w.d || 1), left = (end - u) * BEAT;
+  if (w.out === 'calm') { const fo = w.fout || 1.0; if (left < fo) { const e = 1 - left / fo; op *= 1 - smooth(e); blur += e * 18; } }
+  else if (w.out !== 'cut' && left < 0.07) { const e = 1 - left / 0.07; sc *= 1 + 0.15 * e; op *= 1 - e; }
+  // a stutter: the word jumps between places on each sixteenth
+  if (w.jump) { const k = Math.floor(u * 4); dx += (hash(k + w.b * 7) - .5) * w.jump; dy += (hash(k * 3 + w.b) - .5) * w.jump * 0.5; }
+  const jit = w.jitter ? [(hash(Math.floor(u * 30) + w.b) - .5) * w.jitter, (hash(Math.floor(u * 30) + 7 + w.b) - .5) * w.jitter] : [0, 0];
+  const tr = `translate(${cx - bw / 2 + jit[0] + dx}px, ${cy - bh / 2 + dy + jit[1]}px) scale(${sc * sx}, ${sc})`;
+  d.style.transform = tr; d.style.opacity = op; if (blur > 0.3) d.style.filter = `blur(${blur}px)`;
+  // a band of colour behind the word
+  if (w.band) {
+    const bd = document.createElement('div'); bd.className = 'band'; bd.style.background = w.band; const ph = w.bpad || 0.18;
+    const e = expo(clamp(tau / 0.1, 0, 1));
+    bd.style.width = (bw + bh * ph * 2) + 'px'; bd.style.height = (bh * (1 + ph * 1.2)) + 'px';
+    bd.style.transform = `translate(${cx - bw / 2 - bh * ph + jit[0] + dx}px, ${cy - bh * (1 + ph * 1.2) / 2 + dy + jit[1]}px) scale(${e * sc}, ${sc})`; bd.style.transformOrigin = '0 50%'; bd.style.opacity = op;
+    host.insertBefore(bd, d);
+  }
+  if (w.echo) for (const k of w.echo) {
+    const e = d.cloneNode(true); e.classList.add('echo'); e.style.filter = '';
+    const drift = ((u - w.b) * 22) % (bh * 0.9);
+    e.style.transform = `translate(${cx - bw / 2 + dx}px, ${cy - bh / 2 + k * bh * 0.86 + (k < 0 ? drift : -drift) * 0.3 + dy}px) scale(${sc * sx}, ${sc})`;
+    e.style.opacity = op * (Math.abs(k) === 1 ? 0.6 : 0.3); host.insertBefore(e, d);
+  }
+  if (w.ghost) { const gk = val(w.ghost, u); for (const [col, gx] of [['rgba(233,71,43,.85)', -gk], ['rgba(63,174,106,.7)', gk]]) { const g = d.cloneNode(true); g.style.color = col; g.style.filter = ''; g.style.mixBlendMode = 'screen'; g.style.transform = tr.replace(/translate\(([-\d.]+)px/, (m, a) => `translate(${+a + gx}px`); host.insertBefore(g, d); } }
+}
+function drawTag(host, tg, u, X) {
+  const tau = (u - tg.b) * BEAT, d = document.createElement('div'); d.className = 'tag' + (tg.cls ? ' ' + tg.cls : ''); d.textContent = tg.text; host.appendChild(d);
+  if (tg.size) d.style.fontSize = tg.size + 'px';
+  let x = tg.x, y = tg.y;
+  if (tg.box) { const r = toStage(X, tg.box); x = r[0] + r[2] / 2; y = tg.side === 'below' ? r[1] + r[3] + 44 : tg.side === 'right' ? r[1] + r[3] / 2 : r[1] - 44; if (tg.side === 'right') x = r[0] + r[2] + 30 + d.offsetWidth / 2; }
+  const w = d.offsetWidth, h = d.offsetHeight, e = expo(clamp(tau / 0.1, 0, 1));
+  x = clamp(x - w / 2, 24, SW - 24 - w); y = clamp(y - h / 2, 24, SH - 24 - h);
+  d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.clipPath = `inset(0 ${(1 - e) * 100}% 0 0)`;
+  if (tg.box && tg.ring !== false) {
+    const r = toStage(X, tg.box), p = 10, col = tg.cls === 'amb' ? '#E2B414' : tg.cls === 'ink' ? '#121312' : tg.cls ? '#E9472B' : '#f2f2ee';
+    const rc = document.createElementNS(NS, 'rect'); rc.setAttribute('x', r[0] - p); rc.setAttribute('y', r[1] - p); rc.setAttribute('width', r[2] + 2 * p); rc.setAttribute('height', r[3] + 2 * p);
+    rc.setAttribute('fill', 'none'); rc.setAttribute('stroke', col); rc.setAttribute('stroke-width', 7); rc.setAttribute('opacity', e); $('gt').appendChild(rc);
+  }
+}
+
+// --- one output frame
+const fontsReady = Promise.all(["900 100px 'Big Shoulders Display'", "400 40px 'Silkscreen'", "800 40px 'Saira'", "500 40px 'Saira'"].map(f => document.fonts.load(f, 'IMPAKT?!×←·0123'))).catch(() => {});
+const inWin = (list, u, dd) => (list || []).filter(x => u >= x.b && u < x.b + (x.d != null ? x.d : dd));
+async function render(T) {
+  await fontsReady; await loadClips(); await window.GFX.ready;
+  const { sc, u, i } = sceneAt(T);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+  ctx.fillStyle = val(sc.bg, u, PAPER); ctx.fillRect(0, 0, SW, SH);
+  const c = clipTime(sc, u);
+  let X = xform({ x: FW / 2, y: FH / 2, z: 1 });
+  const showShot = c && val(sc.shot, u, true) !== false;
+  if (showShot) {
+    const im = await img(c.name, frameAt(c.name, c.t));
+    const f = u - Math.floor(u), amp = val(sc.shake, u) * Math.exp(-f * BEAT / 0.08) + val(sc.tremor, u);
+    const sh = amp > 0 ? [(hash(Math.floor(T * 60)) - .5) * 2 * amp, (hash(Math.floor(T * 60) + 33) - .5) * 2 * amp] : null;
+    X = xform(camAt(sc, u), sh);
+    ctx.fillStyle = PAPER; ctx.globalAlpha = val(sc.shotA, u, 1);
+    if (FW * X.s < SW || FH * X.s < SH) ctx.fillRect(0, 0, SW, SH);
+    // motion blur when the camera itself moves fast (not on the pulse, not across a cut)
+    const up = u - 1 / 60 / BEAT, prev = xform(camAt(sc, up), sh), pa = xform(camAt(sc, up, true)), pb = xform(camAt(sc, u, true));
+    const fast = up >= 0 && (Math.abs(pa.tx - pb.tx) + Math.abs(pa.ty - pb.ty) > 16 || Math.abs(pa.s / pb.s - 1) > 0.014) && !(sc.cam || []).some(k => k.ease === 'cut' && up < k.b && u >= k.b);
+    if (fast && sc.mblur !== false) { const a0 = ctx.globalAlpha; for (let k = 0; k < 4; k++) { const q = k / 3; ctx.globalAlpha = a0 * (k === 0 ? 1 : 1 / (k + 1)); ctx.setTransform(lerp(prev.s, X.s, q), 0, 0, lerp(prev.s, X.s, q), lerp(prev.tx, X.tx, q), lerp(prev.ty, X.ty, q)); ctx.drawImage(im, 0, 0); } }
+    else { ctx.setTransform(X.s, 0, 0, X.s, X.tx, X.ty); ctx.drawImage(im, 0, 0); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+    const bl = val(sc.blur, u); if (bl > 0.4) blurAll(bl);
+    const dim = val(sc.dim, u); if (dim > 0) { ctx.fillStyle = `rgba(14,14,13,${dim})`; ctx.fillRect(0, 0, SW, SH); }
+    const wash = val(sc.wash, u); if (wash > 0) { ctx.fillStyle = `rgba(242,242,238,${wash})`; ctx.fillRect(0, 0, SW, SH); }
+  }
+  // graphics (on the canvas or in the SVG layer)
+  const gx = $('gx'); gx.innerHTML = ''; $('gt').innerHTML = '';
+  for (const g of [].concat(sc.gfx || [])) { const fn = window.GFX[g.fn || g]; if (fn && (g.b == null || (u >= g.b && u < g.b + (g.d || 1e9)))) await fn({ ctx, gx, u, T, sc, X, c, g, img, frameAt, BEAT }); }
+  // glitches on the whole picture
+  if (val(sc.invert, u)) invert();
+  const rgb = val(sc.rgb, u); if (rgb > 0.5) rgbSplit(rgb);
+  for (const gl of inWin(sc.glitch, u, 0.15)) bands(Math.floor(T * 60) * 17 + i * 101, gl.n || 9, gl.amp || 120, gl.tint);
+  for (const tr of inWin(sc.tear, u, 0.25)) tear(Math.floor(T * 30) * 13 + i * 77, tr.n || 8, tr.amp || 260);
+  const gr = val(sc.grain, u); if (gr > 0) grain(T, gr);
+  // words, tags
+  const host = $('txt'); host.innerHTML = '';
+  for (const w of inWin(sc.words, u, 1)) drawWord(host, w, u);
+  for (const tg of inWin(sc.tags, u, 1)) drawTag(host, tg, u, X);
+  // flashes, fades, black frames
+  let fl = 0, flc = '#fff';
+  for (const f of inWin(sc.flash, u, 0.12)) { fl = 1 - (u - f.b) / (f.d || 0.12); flc = f.color || '#fff'; }
+  for (const f of inWin(sc.fade, u, 1)) { const e = smooth((u - f.b) / f.d); fl = f.dir === 'in' ? 1 - e : e; flc = f.color || '#000'; }
+  for (const f of sc.hold || []) if (u >= f.b) { fl = 1; flc = f.color || '#000'; }
+  for (const s of inWin(sc.strobe, u, 0.25)) if (Math.floor((u - s.b) * (s.rate || 8)) % 2 === 1) { fl = 1; flc = s.color || '#000'; }
+  $('flash').style.opacity = fl; $('flash').style.background = flc;
+  await document.fonts.ready;
+  return true;
+}
+window.render = render; window.TOTAL = TOTAL;
+</script>
+<script src="gfx.js"></script>
+</body></html>
