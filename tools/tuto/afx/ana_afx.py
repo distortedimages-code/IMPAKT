@@ -1,11 +1,13 @@
 # an AFX take on the transport's grid (160 BPM): the visual grid from the step playhead in the frames (the bar start that
 # best explains every frame's lit step), the audio grid from the take matched against the offline render; per-bar levels
+import os
+BPM = float(os.environ.get('BPM', 135)); BARL = 240 / BPM   # a bar in seconds (BPM=160 for the first versions)
 import json, sys, numpy as np
 import scipy.io.wavfile as wv
 from PIL import Image
 from scipy.signal import fftconvolve, butter, sosfilt
 clip, ref = sys.argv[1], sys.argv[2]
-BAR, STEP = 1.5, 1.5 / 16
+BAR, STEP = BARL, BARL / 16
 m = json.load(open(clip + '/clip.json'))
 L = json.load(open('../tuto/layout.json'))['top']['steps']
 F = sorted(m['frames'], key=lambda f: f['t'])

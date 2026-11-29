@@ -1,7 +1,9 @@
 # the audio grid from the low onsets (kicks): their times folded on the sixteenth, the phase nearest the page's estimate
+import os
+BPM = float(os.environ.get('BPM', 135)); BARL = 240 / BPM   # a bar in seconds (BPM=160 for the first versions)
 import sys, json, numpy as np, scipy.io.wavfile as wv
 from scipy.signal import butter, sosfilt
-clip, t0, t1 = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]); STEP = 1.5 / 16
+clip, t0, t1 = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]); STEP = BARL / 16
 m = json.load(open(clip + '/clip.json')); sr, x = wv.read(clip + '/audio.wav'); x = x.astype(np.float32).mean(axis=1) / 32768
 lo = sosfilt(butter(4, 110, 'low', fs=sr, output='sos'), x); env = np.abs(lo)
 h = int(0.005 * sr); e = np.array([env[i:i + h].max() for i in range(0, len(env) - h, h)])
