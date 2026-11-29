@@ -48,14 +48,17 @@ const server = http.createServer((req, res) => {
     const o0 = sc.t0 + b0 * BEAT, d = (b1 - b0) * BEAT, a0 = TL.clips[c].A0 - PRE + BAR * bar + BEAT * cb - meta[c].audio.at, g = sc.gain || 0;
     const last = pieces[pieces.length - 1];
     if (last && last.c === c && Math.abs(last.o0 + last.d - o0) < 1e-6 && Math.abs(last.a0 + last.d - a0) < 1e-6 && last.g === g && !sc.fadeOut && !last.fadeOut) last.d += d;
-    else pieces.push({ c, o0, d, a0, g, fadeOut: sc.fadeOut ? [sc.t0 + sc.fadeOut[0] * BEAT, (sc.fadeOut[1] - sc.fadeOut[0]) * BEAT] : null });
+    else pieces.push({ c, o0, d, a0, g, xf: sc.axf && b0 === 0 ? sc.axf : 0, fadeOut: sc.fadeOut ? [sc.t0 + sc.fadeOut[0] * BEAT, (sc.fadeOut[1] - sc.fadeOut[0]) * BEAT] : null });
   }));
+  // (axf: a scene's sound crossfaded with the one before over axf seconds, round the cut, for the slow pads)
+  pieces.forEach((p, k) => { if (!p.xf || !k) return; const q = pieces[k - 1], h = p.xf / 2; p.o0 -= h; p.a0 -= h; p.d += h; p.fin = p.xf; q.d += h; q.fout = p.xf; });
   const use = pieces.filter(p => p.o0 + p.d > from && p.o0 < to);
   const clips = [...new Set(use.map(p => p.c))];
   const inputs = clips.flatMap(c => ['-i', path.join(root, 'clips', c, meta[c].audio.file)]);
   const parts = use.map((p, k) => {
     const o = Math.max(0, p.o0 - from), cut = Math.max(0, from - p.o0);
-    let f = `[s${k}]atrim=start=${(p.a0 + cut).toFixed(4)}:duration=${(p.d - cut).toFixed(4)},asetpts=PTS-STARTPTS,afade=t=in:d=0.004,afade=t=out:st=${(p.d - cut - 0.005).toFixed(4)}:d=0.005,volume=${p.g}dB`;
+    const fi = p.fin || 0.004, fo = p.fout || 0.005;
+    let f = `[s${k}]atrim=start=${(p.a0 + cut).toFixed(4)}:duration=${(p.d - cut).toFixed(4)},asetpts=PTS-STARTPTS,afade=t=in:d=${fi}${p.fin ? ':curve=qsin' : ''},afade=t=out:st=${(p.d - cut - fo).toFixed(4)}:d=${fo}${p.fout ? ':curve=qsin' : ''},volume=${p.g}dB`;
     if (p.fadeOut) f += `,afade=t=out:st=${(p.fadeOut[0] - p.o0 - cut).toFixed(3)}:d=${p.fadeOut[1].toFixed(3)}`;
     return f + `,adelay=${Math.round(o * 1000)}:all=1[a${k}]`;
   });

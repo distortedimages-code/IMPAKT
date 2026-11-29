@@ -150,11 +150,14 @@ function measure(style, text) { mctx.font = FONT[style] || FONT.slam; return mct
 function drawWord(host, w, u) {
   const tau = (u - w.b) * BEAT, style = w.style || 'slam';
   const wid = w.w || (style === 'small' ? 900 : 1640);
-  let size = w.size || Math.min(w.hmax || 560, wid / Math.max(0.01, measure(style, w.text)));
+  // (a word whose letters spread out (track) is sized at its widest)
+  const lsMax = w.track ? Math.max(w.track[0], w.track[1]) : (w.ls || 0);
+  let size = w.size || Math.min(w.hmax || 560, wid / Math.max(0.01, measure(style, w.text) + lsMax * w.text.length));
   const d = document.createElement('div'); d.className = 'w ' + style;
   d.textContent = w.text; d.style.fontSize = size + 'px';
   if (w.color) d.style.color = w.color;
   if (w.ls != null) d.style.letterSpacing = w.ls + 'em';
+  if (w.track) d.style.letterSpacing = lerp(w.track[0], w.track[1], smooth(clamp((u - w.b) / (w.d || 4), 0, 1))) + 'em';
   host.appendChild(d);
   const bw = d.offsetWidth, bh = d.offsetHeight;
   const cx = w.x != null ? w.x : SW / 2, cy = w.y != null ? w.y : SH / 2;
@@ -165,7 +168,7 @@ function drawWord(host, w, u) {
   if (kind === 'mirror') { const e = backOut(clamp(tau / 0.25, 0, 1)); sx = lerp(-1, 1, e); op = clamp(tau / 0.03, 0, 1); }
   if (kind === 'rise') { const e = expo(clamp(tau / 0.25, 0, 1)); dy = (1 - e) * 40; op = e; }
   if (kind === 'slide') { const e = expo(clamp(tau / 0.18, 0, 1)); dx = (1 - e) * (w.from || -1) * 900; op = clamp(tau / 0.03, 0, 1); }
-  if (kind === 'calm') { const e = smooth(clamp(tau / (w.fin || 1.4), 0, 1)); blur = (1 - e) * 22; op = e; sc = 1.06 - 0.06 * e; if (w.track) d.style.letterSpacing = lerp(w.track[0], w.track[1], smooth(clamp((u - w.b) / (w.d || 4), 0, 1))) + 'em'; }
+  if (kind === 'calm') { const e = smooth(clamp(tau / (w.fin || 1.4), 0, 1)); blur = (1 - e) * 22; op = e; sc = 1.06 - 0.06 * e; }
   const end = w.b + (w.d || 1), left = (end - u) * BEAT;
   if (w.out === 'calm') { const fo = w.fout || 1.0; if (left < fo) { const e = 1 - left / fo; op *= 1 - smooth(e); blur += e * 18; } }
   else if (w.out !== 'cut' && left < 0.07) { const e = 1 - left / 0.07; sc *= 1 + 0.15 * e; op *= 1 - e; }
