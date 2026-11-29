@@ -24,7 +24,7 @@ STATION=station_d.mp3 CAP_H=2116 node cap.js scenes/take1.js clips/take1     # t
 python3 ana_afx.py clips/take1 perf1.wav    # the grids: picture (step playhead) and sound (matched to the render)
 python3 kgrid.py clips/take1b 1 6           # (take1b: its random glitch never matches a render: the grid from its kicks)
 python3 envgrid.py clips/take3 perf3.wav 3  # (take3, the pads: from its envelope)
-python3 events.py clips/take1               # when each screen, page and knob change shows (to place the scenes)
+python3 events.py take1                     # when each screen, page and knob change shows (to place the scenes)
 node make_assets.js                         # comp/assets.js: the 47 machines' logos, the wordmark
 node stills.js 1.2 5.6 …                    # stills at output times
 node render.js teaser_afx.mp4               # 60 fps; --sound: the sound alone
