@@ -50,6 +50,18 @@
     const sz = g.size || 430, jx = tau < 0.1 ? (hash(Math.floor(tau * 60)) - .5) * 36 : 0;
     logo(ctx, g.m, SW / 2 + jx + (g.x || 0), g.y || 420, sz, { s: lerp(1.9, 1, e), color: g.color || SOFT, tile: g.tile, name: g.name !== false, kana: true, nameColor: g.nameColor, nameSize: g.nameSize || 150, blur: (1 - e) * 14 });
   };
+  // the kick alone: its logo full screen, breathing on each hit (a jump in size that falls back), a ring going out
+  G.kick = ({ ctx, u, g, BEAT }) => {
+    if (g.bg) full(ctx, g.bg);
+    const hits = g.hits || [0], q = ((u % 4) + 4) % 4;
+    let dt = 1e9, k = 0; for (const h of hits) { const d = q - h; if (d >= 0 && d < dt) { dt = d; k = h; } }
+    const t = dt * BEAT, hit = Math.exp(-t / 0.12), first = u - g.b < 0.12;
+    const sz = g.size || 430, cy = g.y || 420;
+    // the ring: from the logo outwards, fading
+    if (t < 0.6) { ctx.save(); ctx.strokeStyle = g.color || SOFT; ctx.globalAlpha = 0.35 * (1 - t / 0.6); ctx.lineWidth = 10 * (1 - t / 0.6) + 2; ctx.beginPath(); ctx.arc(SW / 2, cy, sz * 0.62 + t * 1400, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    const jx = t < 0.06 ? (hash(Math.floor(u * 97) + k) - .5) * 24 : 0;
+    logo(ctx, g.m, SW / 2 + jx, cy, sz, { s: 1 + (first ? 0.3 : 0.12) * hit, color: g.color || SOFT, name: true, kana: true, nameSize: g.nameSize || 150, blur: first ? hit * 10 : 0 });
+  };
   // a run of logos, one on each given beat: [beat, machine, background, colour]
   G.strobe = ({ ctx, u, g, BEAT }) => {
     let cur = null; for (const s of g.seq) if (u >= s[0]) cur = s;

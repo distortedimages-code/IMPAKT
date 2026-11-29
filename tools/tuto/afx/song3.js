@@ -6,7 +6,7 @@
 const mid = (i, n) => (i + 0.5) / n;
 const voice = { 0: { NOTE: 15 }, 8: { NOTE: 12 }, 16: { NOTE: 14 }, 24: { NOTE: 10 }, 32: { NOTE: 12 }, 40: { NOTE: 8 }, 48: { NOTE: 10 }, 56: { NOTE: 14 } };
 module.exports = {
-  bpm: 135, swing: 0, scale: [0, 2, 3, 5, 7, 8, 10], root: 2,
+  bpm: 120, swing: 0, scale: [0, 2, 3, 5, 7, 8, 10], root: 2,
   tracks: [
     { m: 0, pre: 'AFX:ANALORD 808', q: 0, mute: 1, gain: 4, steps: { 0: {}, 8: { VEL: 0.8 } } },
     { m: 36, pre: 'PÄRT:TINTINNABULI ALTO', q: 1, len: 64, gain: 3, p: { E: 0 }, steps: voice },
