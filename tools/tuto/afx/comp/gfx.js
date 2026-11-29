@@ -60,7 +60,7 @@
     // the ring: from the logo outwards, fading
     if (t < 0.6) { ctx.save(); ctx.strokeStyle = g.color || SOFT; ctx.globalAlpha = 0.35 * (1 - t / 0.6); ctx.lineWidth = 10 * (1 - t / 0.6) + 2; ctx.beginPath(); ctx.arc(SW / 2, cy, sz * 0.62 + t * 1400, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
     const jx = t < 0.06 ? (hash(Math.floor(u * 97) + k) - .5) * 24 : 0;
-    logo(ctx, g.m, SW / 2 + jx, cy, sz, { s: 1 + (first ? 0.3 : 0.12) * hit, color: g.color || SOFT, name: true, kana: true, nameSize: g.nameSize || 150, blur: first ? hit * 10 : 0 });
+    logo(ctx, g.m, SW / 2 + jx, cy, sz, { s: 1 + (first ? 0.3 : 0.12) * hit, color: g.color || SOFT, name: g.name !== false, kana: true, nameSize: g.nameSize || 150, blur: first ? hit * 10 : 0 });
   };
   // a run of logos, one on each given beat: [beat, machine, background, colour]
   G.strobe = ({ ctx, u, g, BEAT }) => {
@@ -119,6 +119,52 @@
       let x = tx; for (const ch of tl.slice(0, nk)) { ctx.fillText(ch, x, ty); x += ctx.measureText(ch).width + sp; }
       const e = expo(clamp((tau - la - tl.length / 22) / 0.35, 0, 1));
       if (e > 0) { const dx = tx + fullW + 40; ctx.fillStyle = g.dash || RED; ctx.beginPath(); ctx.moveTo(dx + 12, ty - 30); ctx.lineTo(dx + 12 + dashW * e, ty - 30); ctx.lineTo(dx + dashW * e, ty - 4); ctx.lineTo(dx, ty - 4); ctx.closePath(); ctx.fill(); }
+    }
+  };
+  // the end, dark: the IMPAKT wordmark glitching in rhythm — on each hit (g.hits, beats in the bar, every bar; g.extra,
+  // beats of the scene) it tears into bands that jump sideways, splits into red and cyan, jumps in size; between hits it
+  // is whole. Assembled from its slices at g.b; the line typed below once settled. g.clean: from this beat on, no more
+  // tearing (the last hit's tail)
+  G.wmglitch = ({ ctx, u, g, BEAT }) => {
+    if (g.bg) full(ctx, g.bg);
+    const W = g.w || 1240, H = W * WMH / WMW, cx = SW / 2, cy = g.y || 460, x0 = cx - W / 2, y0 = cy - H / 2;
+    const col = g.color || SOFT, src = tint('wm', WM, col), tau = (u - g.b) * BEAT;
+    const hits = []; for (let bar = Math.floor(g.b / 4) * 4; bar <= u; bar += 4) for (const h of g.hits || []) hits.push(bar + h);
+    for (const h of g.extra || []) hits.push(h);
+    let last = -1e9, idx = 0; hits.forEach((h, i) => { if (h <= u && h >= g.b && h > last) { last = h; idx = i; } });
+    const dt = (u - last) * BEAT, clean = g.clean != null && u >= g.clean;
+    const k = clean ? 0 : Math.exp(-dt / (g.tau || 0.11)), ks = k > 0.04 ? k : 0;
+    // the assembly: slices sliding in (the first beat)
+    const asm = expo(clamp(tau / 0.45, 0, 1));
+    const n = 13, seed = Math.floor(last * 16) * 7 + idx;
+    const s = 1 + 0.07 * ks;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy);
+    const band = (img, dxAll, alpha, op) => {
+      ctx.globalAlpha = alpha; ctx.globalCompositeOperation = op || 'source-over';
+      for (let i = 0; i < n; i++) {
+        const sy = WMH * i / n, sh = WMH / n + 1;
+        let dx = dxAll;
+        if (asm < 1) dx += (1 - asm) * (i % 2 ? 1 : -1) * (700 + 400 * hash(i));
+        if (ks) { const r = hash(seed * 13 + i); if (r > 0.45) dx += (hash(seed * 29 + i * 3) - .5) * 2 * 260 * ks * (r > 0.85 ? 2 : 1); }
+        const dy = ks && hash(seed * 17 + i) > 0.9 ? (hash(seed + i) - .5) * 40 * ks : 0;
+        ctx.drawImage(img, 0, sy, WMW, sh, x0 + dx, y0 + H * i / n + dy, W, H / n + 1);
+      }
+    };
+    if (ks) { band(tint('wm', WM, g.c1 || RED), -34 * ks, 0.85, 'source-over'); band(tint('wm', WM, g.c2 || '#33d0d6'), 34 * ks, 0.7, 'source-over'); }
+    band(src, 0, clamp(asm * 3, 0, 1));
+    ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    // a hit's thin white bars across the screen
+    if (ks > 0.3) { ctx.fillStyle = col; for (let i = 0; i < 3; i++) { if (hash(seed * 5 + i) > 0.55) ctx.fillRect(0, hash(seed * 11 + i) * SH, SW, 2 + 8 * hash(seed * 3 + i)); } }
+    // the line, typed once settled; the dash
+    const tl = g.line || '8-TRACK DRUM SYNTHESIZER', la = g.lineAt || 1.0, nk = clamp(Math.floor((tau - la) * 22), 0, tl.length);
+    if (nk > 0) {
+      ctx.save(); ctx.font = "800 44px 'Saira'"; ctx.textAlign = 'left'; ctx.fillStyle = col;
+      const sp = 0.2 * 44, widthOf = t => { let w = 0; for (const ch of t) w += ctx.measureText(ch).width + sp; return w - sp; };
+      const fullW = widthOf(tl), dashW = 110, tx = SW / 2 - (fullW + 40 + dashW) / 2 + (ks > 0.5 ? (hash(seed) - .5) * 30 : 0), ty = y0 + H + 110;
+      let x = tx; for (const ch of tl.slice(0, nk)) { ctx.fillText(ch, x, ty); x += ctx.measureText(ch).width + sp; }
+      const e = expo(clamp((tau - la - tl.length / 22) / 0.35, 0, 1));
+      if (e > 0) { const dx = tx + fullW + 40; ctx.fillStyle = g.dash || RED; ctx.beginPath(); ctx.moveTo(dx + 12, ty - 30); ctx.lineTo(dx + 12 + dashW * e, ty - 30); ctx.lineTo(dx + dashW * e, ty - 4); ctx.lineTo(dx, ty - 4); ctx.closePath(); ctx.fill(); }
+      ctx.restore();
     }
   };
   // scanlines; a full-screen colour

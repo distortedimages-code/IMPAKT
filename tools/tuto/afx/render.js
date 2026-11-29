@@ -75,11 +75,11 @@ const server = http.createServer((req, res) => {
   for (let k = 0; k < 4; k++) {
     execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', raw, '-af', `volume=${gain.toFixed(2)}dB,lowpass=f=18000,aresample=192000,alimiter=limit=${ceil.toFixed(3)}:attack=1:release=60:level=disabled,aresample=48000`, '-ar', '48000', '-c:a', 'pcm_s24le', wav]);
     const aac = out.replace(/\.mp4$/, '') + '.check.m4a';
-    execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', wav, '-c:a', 'aac', '-b:a', '256k', aac]);
+    execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', wav, '-c:a', 'aac', '-b:a', '320k', aac]);
     peak = tp(aac); fs.unlinkSync(aac);
     if (peak <= -1.0) break;
     ceil *= Math.pow(10, (-1.3 - peak) / 20);
   }
-  if (fs.existsSync(video)) execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', video, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out]);
+  if (fs.existsSync(video)) execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', video, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-shortest', '-movflags', '+faststart', out]);
   console.log(JSON.stringify({ out, seconds: +(to - from).toFixed(2), frames: n1 - n0, fps, pieces: use.length, inputLUFS: +meas.input_i, gain: +gain.toFixed(2), ceiling: +ceil.toFixed(3), aacTruePeak: peak, renderSec: Math.round((Date.now() - t0) / 1000) }));
 })();
