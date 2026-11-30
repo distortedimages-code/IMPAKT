@@ -1,6 +1,6 @@
 # IMPAKT
 
-Une boîte à rythme de synthèse : 8 pistes, 47 machines, un séquenceur où chaque pas peut tout changer. Le même moteur
+Une boîte à rythme de synthèse : 8 pistes, 48 machines, un séquenceur où chaque pas peut tout changer. Le même moteur
 tourne en VST3, en Audio Unit, en application et dans le navigateur, avec la même interface.
 
 L'interface est en anglais : ce manuel cite ses libellés tels qu'ils sont à l'écran. Il va à l'essentiel ; chaque
@@ -191,7 +191,7 @@ partent, les sons restent).
 
 ## Les machines
 
-Chaque piste choisit l'une des 47 machines, rangées en familles dans le sélecteur : grosses caisses, caisses claires
+Chaque piste choisit l'une des 48 machines, rangées en familles dans le sélecteur : grosses caisses, caisses claires
 et percussions, métal et bruit, boucles et textures, synthés, accords et voix, effets. La page
 [Machines](https://distortedimages-code.github.io/IMPAKT/machines.html) les fait entendre et raconte d'où elles
 viennent. Les huit potards de l'écran (A à F, plus TUNE et DEC) changent avec la machine ; sur les plus riches, le
@@ -206,6 +206,7 @@ Quelques-unes se jouent autrement :
 - **BREAK** découpe vos boucles de batterie (**LOAD**, dix emplacements) : un slice par trig, et des fonctions
   aléatoires pour les hacher.
 - **CUBE** lit des tables d'ondes, les siennes ou vos banques WAV (**LOAD**).
+- **EPROM** fait défiler une ROM de 512 ondes de 8 bits au rythme d'un VCO analogique : l'adresse en trois chiffres (**A B C**), la synchro, la FM, une ligne de bits seule (**TAP**).
 - **RADIO** écoute une station sur internet ou un récepteur ondes courtes (**TUNE**) : en direct, en boucle, ou dans
   ses vingt dernières secondes.
 - **HALO** et **STRUM** jouent des accords : leur NOTE est un degré de la gamme, et l'harmonie reste juste. **HOWL**

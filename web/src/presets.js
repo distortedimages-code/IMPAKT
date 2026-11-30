@@ -74,6 +74,16 @@ const IMPAKT_PRESETS = (() => {
   const cst = ms => Math.log(ms / 5) / Math.log(800), cpe = st => 0.5 + st / 96, cpt = ms => Math.log(ms / 2) / Math.log(500);
   const cstp = n => pick(['OFF', 'X', 'X+Y', 'XYZ'], n, 'step'), cwp = x => 0.5 + x / 2, cbit = n => pick(['OFF', '12', '10', '8', '6', '4'], n, 'bits');
   const cdc = sec => Math.log(sec / 0.01) / Math.log(400);
+  // v91: EPROM: the address (ea: the digits A B C, 0 .. 7 each), SYNC (esy: x1 .. x8, 0 off), FMR (efr: the ratio),
+  // FMT (eft: EXP / LIN), the sync sweep (esw: + ratios, up to 12) and STIM (est: s), the pitch envelope (epe:
+  // semitones; PTIM, ept: ms), STEP (estp: 256 .. 8), BITS (ebt: 8 .. 1), TAP (etp: OFF, D7 .. D0), TONE (eto: Hz, 0 open);
+  // DEC as CUBE's (cdc)
+  const ea = (a, b, c) => ({ a: ix(a, 8), b: ix(b, 8), c: ix(c, 8) });
+  const esy = r => r ? 0.02 + 0.98 * (r - 1) / 7 : 0, efr = n => pick(['¼', '½', '1', '1½', '2', '2½', '3', '4', '5', '6', '7', '8'], n, 'fm ratio');
+  const eft = n => pick(['EXP', 'LIN'], n, 'fm type'), esw = r => Math.sqrt(r / 12), est = sec => Math.log(sec / 0.005) / Math.log(400);
+  const epe = s => 0.5 + s / 96, ept = ms => Math.log(ms / 2) / Math.log(500);
+  const estp = n => pick(['256', '128', '64', '32', '16', '8'], String(n), 'steps'), ebt = n => ix(8 - n, 8);
+  const etp = n => pick(['OFF', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'D1', 'D0'], n, 'tap'), eto = hz => hz ? Math.log2(hz / 400) / 5.6 : 1;
   // v76: WEST: DEC (wdc: seconds), RATI by name (wrt), PULS (wdv: OFF or the division), CNT (wcnt: 1 .. 16 or '∞'), a
   // bipolar knob (wb: -1 .. 1), a step in semitones (wst: -12 .. 12; DEST PTCH), the times (watk, wsus, wglid: s), the
   // spring's decay (wsdc: s), the modulator's free rate (wfr: Hz), WARM (wwm: Hz), the switches by name
@@ -224,6 +234,11 @@ const IMPAKT_PRESETS = (() => {
     // FACT, the factory cube) and MOD (the sweep on Y: co(), STIM: cst(), the pitch envelope: cpe(), PTIM: cpt(), STEP:
     // cstp(), WARP: cwp(), BITS: cbit())
     qbr: P.S1, qbd: P.S2, qbx: P.S3, qby: P.S4, qbl: P.S5, qun: P.S6, qsy: P.S8, qst: P.S9, qpe: P.S10, qpt: P.S11, qsp: P.S12, qwp: P.S13, qbt: P.S14,
+    // v91: EPROM's sides: VCO (efmr FMR: efr(), efmt FMT: eft(), eswp SWEP: esw(), estm STIM: est(), epen PENV: epe(),
+    // eptm PTIM: ept(), edrf DRFT) and ROM (estp STEP: estp(), ebit BITS: ebt(), etap TAP: etp(), etmx TMIX, esub SUB, edac
+    // DAC, eton TONE: eto())
+    efmr: P.S1, efmt: P.S2, eswp: P.S3, estm: P.S4, epen: P.S5, eptm: P.S6, edrf: P.S7,
+    estp: P.S8, ebit: P.S9, etap: P.S10, etmx: P.S11, esub: P.S12, edac: P.S13, eton: P.S14,
     // v76: WEST's sides: OSC (wsh the wave, wfd FOLD (v77): wfold(), wgl GLID: wglid(), wdr DRFT, wte TENV: wb(), wve VELO, wwa WARM:
     // wwm()), MOD (wmw the wave: wwv(), wmo FM / AM: WAM, wky KEYD / FREE: WFREE, wfq the detune or the free rate:
     // wfr(), wme MENV: wb(), wtm TMOD, wmx MOSC), PULS (wcn CNT: wcnt(), wbn BNCE, wac ACNT: wb(), wsw SWNG, wpr PROB,
@@ -1436,6 +1451,28 @@ const IMPAKT_PRESETS = (() => {
     ['AFX', 'TUNED STUTTER', { b: rmode('LOOP'), c: rlen('1/16'), d: .5, T: 0.5 + 12 / 48, e: .05, aird: .2 }],
     ['DUB', 'SOUNDSYSTEM RELAY', { b: rmode('LOOP'), c: rlen('1/2'), d: .2, e: .1, dl: .35, airb: rband(7000), airc: rcntr(600) }],
   ],
+  // ------------------------------------------------------------------ EPROM (v91): an analogue VCO clocking an 8-bit ROM
+  // (A: 0 BASIC, 1 PULSE, 2 HARM, 3 VOX, 4 RAND, 5 LOGIC, 6 FM, 7 PERC; B and C the wave in the family)
+  'EPROM': [
+    ['AFX', 'ROM ACID', { ...ea(0, 2, 0), D: cdc(.3), fq: .42, rs: .62, fe: .6, edrf: .3 }],
+    ['SQPR', 'SYNC BASS', { ...ea(0, 2, 0), D: cdc(.35), d: esy(2.5), eswp: esw(6), estm: est(.08), dr: .2 }],
+    ['AFX', 'STEP KICK', { ...ea(0, 0, 0), T: st(-5), D: cdc(.4), epen: epe(36), eptm: ept(45), estp: estp(32), edrf: 0 }],
+    ['AE', 'BIT TAP HATS', { ...ea(5, 0, 3), T: st(24), D: cdc(.07), etap: etp('D1'), etmx: 1, hp: 4000 }],
+    ['AE', 'SNARE CYCLE', { ...ea(7, 1, 7), T: st(5), D: cdc(.2), epen: epe(12), eptm: ept(30), edrf: .2, dr: .45 }],
+    ['IKEDA', 'THIN PULSE', { ...ea(1, 0, 0), T: st(12), D: cdc(.12), ebit: ebt(1), edrf: 0 }],
+    ['CHIP', 'FAUX PWM', { ...ea(1, 3, 0), T: st(12), D: cdc(1.5), l1: L(1, .9, 'C', 'TRI'), edrf: .15 }],
+    ['BOC', 'WARM DRAWBARS', { ...ea(2, 4, 5), D: cdc(2.5), edrf: .55, eton: eto(3000), rv: .25, at: .2 }],
+    ['OPN', 'TALKING ROM', { ...ea(3, 0, 3), T: st(12), D: cdc(2), l1: L(0, .8, 'C', 'TRI'), l2: L(2, .5, 'B', 'SH'), rv: .2 }],
+    ['PNSC', 'LADDER HUM', { ...ea(0, 0, 0), T: st(-12), D: cdc(3), ebit: ebt(4), edac: 1, edrf: .4 }],
+    ['AE', 'GRAY CODE', { ...ea(5, 4, 2), T: st(7), D: cdc(.22), l1: L(9, .9, 'C', 'SH') }],
+    ['SQPR', 'FM ZAP', { ...ea(6, 1, 6), T: st(12), D: cdc(.15), epen: epe(40), eptm: ept(25) }],
+    ['CLARK', 'RANDOM STAIRS', { ...ea(4, 2, 5), T: st(-12), D: cdc(.6), estp: estp(16), dr: .25 }],
+    ['AFX', 'KICK ROLL', { ...ea(7, 0, 3), T: st(-24), D: cdc(2.5), eton: eto(2500) }],
+    ['GSFL', 'LIN FM GROWL', { ...ea(0, 2, 1), D: cdc(.8), e: .55, efmr: efr('½'), efmt: eft('LIN'), dr: .3 }],
+    ['SENNI', 'SUB SQUARE', { ...ea(0, 3, 0), D: cdc(.5), esub: .7, ebit: ebt(3) }],
+    ['HUDMO', 'SYNC SWEEP LEAD', { ...ea(0, 2, 0), T: st(12), D: cdc(1.4), d: esy(1.8), eswp: esw(8), estm: est(.6), dl: .25 }],
+    ['PLAID', 'ROM BELLS', { ...ea(6, 4, 2), T: st(24), D: cdc(1.6), eton: eto(6000), rv: .3 }],
+  ],
   };
 
   // v78: WEST's FOLD is SINE by default now (EaseLFO's) and its TIMB goes three times as far round the sine: a preset
@@ -1444,7 +1481,7 @@ const IMPAKT_PRESETS = (() => {
 
   const MACH_IDS = ['BD·VA', 'BD·FM', 'SD·VA', 'SD·FM', 'HH·MT', 'CP·NZ', 'FM·X', 'NOISE', 'IMPLS', 'SY·RAW', 'BYTE',
     'µLOOP', 'BUG', 'CHAOS', 'VOX', 'CZ·PD', 'FRACT', 'ITERA', 'TRIO', 'SINE', 'DATA', 'FM·Z', 'HARD', 'HEX·BD', 'HEX·SD', 'HEX·TM',
-    'MACRO', 'RAM', 'HALO', 'BREAK', 'VERB', 'ECHO', 'BEND', 'TAPE', 'CODEC', 'STRUM', 'CHOIR', 'ALLOY', 'CHIMERA', 'FUZZ', 'CUBE', 'WEST', 'WEFT', 'HOWL', 'STENCIL', 'MANTRA', 'RADIO'];   // RAM, WEFT: no factory presets (RAM plays what it records)
+    'MACRO', 'RAM', 'HALO', 'BREAK', 'VERB', 'ECHO', 'BEND', 'TAPE', 'CODEC', 'STRUM', 'CHOIR', 'ALLOY', 'CHIMERA', 'FUZZ', 'CUBE', 'WEST', 'WEFT', 'HOWL', 'STENCIL', 'MANTRA', 'RADIO', 'EPROM'];   // RAM, WEFT: no factory presets (RAM plays what it records)
 
   // preset -> { paramIndex: value } over every owned parameter (machine defaults supply TUNE/DEC/A..F gaps, side defaults
   // ALLOY's sides; tone: the measured [HP, LP] in Hz of tools/preset_voicing.js, unless the preset sets its own)

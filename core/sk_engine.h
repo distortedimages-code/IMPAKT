@@ -26,6 +26,7 @@
 #include "sk_alloy.h"
 #include "sk_cube.h"
 #include "sk_west.h"
+#include "sk_eprom.h"
 #include "sk_howl.h"
 #include "sk_mantra.h"
 #include "sk_radio.h"
@@ -40,7 +41,7 @@
 
 namespace sk {
 
-enum { NUM_TRACKS = 8, NUM_STEPS = 64, NUM_MACHINES = 47, CHUNK = 32, LATENCY = BOX_NA };
+enum { NUM_TRACKS = 8, NUM_STEPS = 64, NUM_MACHINES = 48, CHUNK = 32, LATENCY = BOX_NA };
 static_assert ((int) CHUNK == (int) CHIM_CHUNK, "CHIMERA's sides run on the engine's chunks");
 // patterns: 8 banks of 16 (A01 .. H16); a slot keeps its sounds, steps, lengths, speeds and p-locks (sparse); a chain
 enum { NUM_PATS = 128, PAT_LOCKS = 8192, CHAIN_MAX = 64, PAT_INFO = 8 };
@@ -85,7 +86,8 @@ enum Machine {
     M_HOWL,                                 // v81: a guitar held up to a screaming amp, its own chords (sk_howl)
     M_FXSTENCIL,                            // v83: an FX machine (sk_stencil): a stereo delay of zones, our VERB in its repeats
     M_MANTRA,                               // v84: eight voices that breathe and drive each other (sk_mantra), the Lyra-8's homage
-    M_RADIO                                 // v87: the radio (sk_radio): four receivers the host tunes, LIVE, LOOP, DIG, the air
+    M_RADIO,                                // v87: the radio (sk_radio): four receivers the host tunes, LIVE, LOOP, DIG, the air
+    M_EPROM                                 // v91: an analogue VCO clocking an 8-bit ROM of 512 waves (sk_eprom)
 };
 // v61: the machine of a project saved before v21 (its number then) on v21's numbers: the five taken out went to the
 // nearest (MODAL, STRING and WT·DRM to MATTER, 37 then, WT·GRL and WT·ZAP to LATEX, 38), their A..F to its defaults
@@ -467,6 +469,7 @@ struct Voice
     HowlState hw;         // HOWL: its strings (their lines in lbuf), the air (mcomb), the amp
     MantraState mt;       // MANTRA (v84): its eight voices, the supply they share, its hyper LFO, its delay (in the track's FX memory)
     RadioState rd;        // RADIO (v87): where it reads (the receiver, its loop), its air
+    EpromState ep;        // EPROM (v91): the note's, the counter's and the modulator's phases, the table it reads, its filters
     BreakState bs;        // BREAK: the slice playing and the one it cut
     void* mac;            // the track's MACRO unit (a MACRO voice drives it)
 
@@ -912,6 +915,9 @@ struct Engine
     void   radioTrigger (Voice& v, const float* P);
     void   radioRender (Voice& v, const float* P, float tuneSt, int n, float* out);
     void   radioInfo (int t, float* out) const;                 // RADIO for its screen (RADIO_INFO values)
+    void   epromTrigger (Voice& v, const float* P);
+    void   epromRender (Voice& v, const float* P, float tuneSt, int n, float* out);
+    void   epromInfo (int ti, float* out);                      // EPROM for its screen (EP_INFO values)
     void   radioRxInfo (float* out) const;                      // the receivers (RADIO_RX x RADIO_RX_INFO values)
     int    prRR;
     float  prInfo[2 * PR_K];

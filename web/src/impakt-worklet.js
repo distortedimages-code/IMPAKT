@@ -33,7 +33,7 @@ class ImpaktProcessor extends AudioWorkletProcessor {
     this.ramSaved = new Array(8).fill(0);
     this.ramPk = new Array(8).fill(-1);
     this.ramMoved = new Array(8).fill(0);
-    this.count = 0; this.ticks = 0; this.prsmT = -1; this.haloT = -1; this.brkT = -1; this.fxmT = -1; this.brkVer = -1; this.cubeT = -1; this.westT = -1; this.radT = -1;
+    this.count = 0; this.ticks = 0; this.prsmT = -1; this.haloT = -1; this.brkT = -1; this.fxmT = -1; this.brkVer = -1; this.cubeT = -1; this.westT = -1; this.radT = -1; this.epT = -1;
     // CHIMERA's bank: the samples still to decode (index, file, offset, bytes), its files, one at work; the transport
     this.chmT = -1; this.bankJobs = null; this.bankFiles = null; this.bankBusy = false; this.playing = 0;
     this.port.onmessage = (e) => this.handle(e.data);
@@ -86,6 +86,7 @@ class ImpaktProcessor extends AudioWorkletProcessor {
         case 'chm':   this.chmT = o[1]; break;
         case 'bclr':  if (x.sk_break_clear) x.sk_break_clear(o[1]); break;
         case 'cube':  this.cubeT = o[1]; break;
+        case 'eprom': this.epT = o[1]; break;
         case 'west':  this.westT = o[1]; break;
         case 'radt':  this.radT = o[1]; break;
         case 'cclr':  if (x.sk_cube_clear) x.sk_cube_clear(o[1]); break;
@@ -241,6 +242,8 @@ class ImpaktProcessor extends AudioWorkletProcessor {
       const cube = this.cubeT >= 0 && x.sk_cube_info ? Array.from(new Float32Array(x.memory.buffer, x.sk_cube_info(this.cubeT), 138)) : null;
       // WEST on the page: the light, the envelope, the step, the pulses, the folder, the gate, the spring
       const west = this.westT >= 0 && x.sk_west_info ? Array.from(new Float32Array(x.memory.buffer, x.sk_west_info(this.westT), 24)) : null;     // (v78: WS_INFO 24)
+      // EPROM on the page (v91): playing, A B C, the steps, the bits, SYNC, the clock, the counter, TAP, the note; the bytes it reads
+      const eprom = this.epT >= 0 && x.sk_eprom_info ? Array.from(new Float32Array(x.memory.buffer, x.sk_eprom_info(this.epT), 272)) : null;
       // BREAK's slots, when they changed: state, tempo, bars, seconds, and their waveforms
       let brks = null;
       if (x.sk_break_ver && x.sk_break_ver() !== this.brkVer) {
@@ -256,7 +259,7 @@ class ImpaktProcessor extends AudioWorkletProcessor {
       const pat = x.sk_pat_info ? Array.from(new Float32Array(x.memory.buffer, x.sk_pat_info(), 8)) : null;
       // the quantiser's notes now (its scale, or the chord of the HALO / STRUM track it follows)
       const qm = x.sk_qmask ? x.sk_qmask() : -1;
-      this.port.postMessage({ type: 'pos', steps, hits, run: x.sk_running(), gr, out, mix, loop, spec, fx, ram, peaks, prism, mod, glitch, halo, brk, brks, fxm, chim, cube, west, radio, radios, pat, qm });
+      this.port.postMessage({ type: 'pos', steps, hits, run: x.sk_running(), gr, out, mix, loop, spec, fx, ram, peaks, prism, mod, glitch, halo, brk, brks, fxm, chim, cube, west, eprom, radio, radios, pat, qm });
     }
     return true;
   }

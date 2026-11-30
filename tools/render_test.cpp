@@ -33,7 +33,7 @@ static const char* MNAMES[NUM_MACHINES] = { "BD-VA", "BD-FM", "SD-VA", "SD-FM", 
                                             "SINE", "DATA", "FM-Z", "HARD", "HEX-BD", "HEX-SD", "HEX-TM",
                                             "MACRO", "RAM", "HALO", "BREAK", "VERB", "ECHO", "BEND", "TAPE",
                                             "CODEC", "STRUM", "CHOIR", "ALLOY", "CHIMERA", "FUZZ", "CUBE", "WEST", "WEFT", "HOWL",
-                                            "STENCIL", "MANTRA", "RADIO" };
+                                            "STENCIL", "MANTRA", "RADIO", "EPROM" };
 
 static void writeWav (const char* path, const std::vector<float>& L, const std::vector<float>& R, int sr)
 {
@@ -4934,6 +4934,119 @@ static double offHarm (const std::vector<float>& x, int a, double f0)
     }
     return 10 * log10 ((tot - on) / (tot + 1e-30) + 1e-30);
 }
+// ----------------------------------------------------------------- v91: EPROM, an analogue VCO clocking an 8-bit ROM
+// the stair stays on the note's harmonics (the VCO runs at STEP x the note); the clock the screen shows; SYNC keeps the
+// note; a bit tap is a square; the sub an octave down; PERC played slowly is a rhythm; every wave of the ROM, with SYNC,
+// LIN FM stalling, the ladder off and one bit, stays finite
+static int epromtest()
+{
+    int fails = 0;
+    auto check = [&] (bool ok, const char* what, double v) { printf ("%s %-92s %.4f\n", ok ? "PASS" : "FAIL", what, v); if (! ok) ++fails; };
+    Engine* e = new Engine();
+    float sd[NUM_SIDES]; machineSideDefaults (M_EPROM, sd);
+    float af[6]; machineAFDefaults (M_EPROM, af);
+    float info[EP_INFO];
+    // a held note on track 1 (DEC at its top), its settings, its NOTE; DRFT 0 (the measures want the VCO steady)
+    auto ep = [&] (double secs, float note, const std::function<void ()>& set) {
+        e->init (48000.f, 1);
+        for (int t = 0; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
+        e->setParam (0, P_MACH, machineVal (M_EPROM)); e->setParam (0, P_VOL, 0.8f);
+        for (int q = 0; q < NUM_SIDES; ++q) e->setParam (0, sideParam (q), sd[q]);
+        for (int q = 0; q < 6; ++q) e->setParam (0, P_A + q, af[q]);
+        e->setParam (0, P_TUNE, 0.5f); e->setParam (0, P_DEC, 1.0f); e->setParam (0, sideParam (6), 0.0f);
+        e->setGlobal (G_EQON, 0.0f); e->setGlobal (G_COON, 0.0f); e->setGlobal (G_DRON, 0.0f); e->g[G_MXON] = 0.0f;
+        e->setParam (0, P_HPF, 0.0f); e->setParam (0, P_LPF, 1.0f); e->setParam (0, P_FREQ, 1.0f);
+        set ();
+        e->audition (0, 1.0f, note);
+        std::vector<float> L; std::vector<float> l (128), r (128);
+        const int blocks = (int) (secs * 48000 / 128);
+        for (int b = 0; b < blocks; ++b) { e->process (l.data(), r.data(), 128, nullptr); for (int i = 0; i < 128; ++i) L.push_back (0.5f * (l[i] + r[i])); }
+        e->epromInfo (0, info);
+        return L; };
+    const double C2 = 65.41;
+    auto S = [] (int q) { return sideParam (q - 1); };
+    // at rest: BASIC SAW RAW on C2, its 2nd harmonic at -6 dB; the clock 256 x the note
+    {
+        const auto s = ep (1.0, 0.0f, [] () {});
+        const double oh = offHarm (s, 12000, C2), h2 = db (toneAmp (s, 9600, 48000, 2 * C2) / toneAmp (s, 9600, 48000, C2));
+        printf ("INFO EPROM at rest: off the harmonics of C2 %.1f dB, 2nd harmonic %.1f dB, clock %.0f Hz\n", oh, h2, info[7]);
+        check (oh < -60.0 && fabs (h2 + 6.0) < 1.0, "EPROM at rest (A0 B2 C0): a saw on C2 (dB off its harmonics), its 2nd at -6 dB", oh);
+        check (fabs (info[7] / (256.0 * C2) - 1.0) < 0.002 && info[0] > 0.5 && info[1] == 0.0f && info[2] == 2.0f && info[3] == 0.0f && info[4] == 256.0f,
+               "EPROM's screen: playing, A0 B2 C0, 256 steps, the clock 256 x the note (ratio)", info[7] / (256.0 * C2));
+    }
+    // locked to the note: what the stair adds is on the note's harmonics, up to C7 (the energy off them, dB)
+    {
+        const double oh4 = offHarm (ep (1.0, 24.0f, [] () {}), 12000, C2 * 4.0);
+        const double oh6 = offHarm (ep (1.0, 48.0f, [] () {}), 12000, C2 * 16.0);
+        const double oh7 = offHarm (ep (1.0, 60.0f, [] () {}), 12000, C2 * 32.0);
+        printf ("INFO EPROM, a saw: off its harmonics on C4 %.1f dB, C6 %.1f dB, C7 %.1f dB\n", oh4, oh6, oh7);
+        check (oh4 < -58.0 && oh6 < -50.0 && oh7 < -48.0, "EPROM, the stair on the note: a saw on C4 / C6 / C7, the energy off its harmonics (C6, dB)", oh6);
+        const double o8 = offHarm (ep (1.0, 36.0f, [&] () { e->setParam (0, S (8), 5.5f / 6.0f); }), 12000, C2 * 8.0);
+        check (o8 < -52.0 && fabs (info[7] / (8.0 * C2 * 8.0) - 1.0) < 0.002, "EPROM STEP 8 on C5: eight steps a cycle, still on the harmonics (dB); the clock 8 x the note", o8);
+        const double ol = offHarm (ep (1.0, 36.0f, [&] () { e->setParam (0, P_A, 5.5f / 8.0f); e->setParam (0, P_B, 0.5f / 8.0f); e->setParam (0, P_C, 3.5f / 8.0f); }), 12000, C2 * 8.0);
+        check (ol < -50.0, "EPROM LOGIC XOR on C5 (its bytes jump all over): on the harmonics (dB)", ol);
+    }
+    // SYNC x3.5 on C3: the note stays the note (the counter sent back by it), on its harmonics
+    {
+        const auto s = ep (1.0, 12.0f, [&] () { e->setParam (0, P_D, 0.02f + 0.98f * 2.5f / 7.0f); });
+        const double oh = offHarm (s, 12000, 2 * C2), h1 = toneAmp (s, 9600, 48000, 2 * C2), h3 = toneAmp (s, 9600, 48000, 3.5 * 2 * C2);
+        printf ("INFO EPROM SYNC x3.5 on C3: off the note's harmonics %.1f dB, its sync %.2f, its clock %.0f Hz\n", oh, info[6], info[7]);
+        check (oh < -52.0 && fabs (info[6] - 3.5) < 0.01 && fabs (info[7] / (256.0 * 2 * C2 * 3.5) - 1.0) < 0.002 && h1 > 0.0 && h3 >= 0.0,
+               "EPROM SYNC x3.5: the note kept (dB off its harmonics), the VCO at 3.5 x it", oh);
+    }
+    // TAP D7 on a sine: a square (no 2nd, its 3rd at -9.5 dB); SUB: an octave down
+    {
+        const auto s = ep (1.0, 12.0f, [&] () { e->setParam (0, P_B, 0.5f / 8.0f); e->setParam (0, S (10), 1.5f / 9.0f); e->setParam (0, S (11), 1.0f); });
+        const double f = 2 * C2, h2 = db (toneAmp (s, 9600, 48000, 2 * f) / toneAmp (s, 9600, 48000, f)), h3 = db (toneAmp (s, 9600, 48000, 3 * f) / toneAmp (s, 9600, 48000, f));
+        printf ("INFO EPROM TAP D7 on a sine: 2nd %.1f dB, 3rd %.1f dB\n", h2, h3);
+        check (h2 < -30.0 && fabs (h3 + 9.5) < 1.0, "EPROM TAP D7 on a sine: the sign of the wave, a square (its 3rd, dB)", h3);
+        const auto u = ep (1.0, 12.0f, [&] () { e->setParam (0, P_B, 0.5f / 8.0f); e->setParam (0, S (12), 0.8f); });
+        const double sub = db (toneAmp (u, 9600, 48000, C2) / toneAmp (u, 9600, 48000, 2 * C2));
+        check (sub > -6.0, "EPROM SUB 80 %: a square an octave under the note (its level against the note's, dB)", sub);
+    }
+    // PERC KICK played on 4.09 Hz (TUNE and NOTE at their bottom): a hit every 0.245 s
+    {
+        const auto s = ep (1.5, -24.0f, [&] () { e->setParam (0, P_TUNE, 0.0f); e->setParam (0, P_A, 7.5f / 8.0f); e->setParam (0, P_B, 0.5f / 8.0f); e->setParam (0, P_C, 3.5f / 8.0f); });
+        std::vector<double> env; for (size_t i = 0; i + 480 <= s.size(); i += 480) { double a = 0; for (size_t k = i; k < i + 480; ++k) a = std::max (a, (double) fabs (s[k])); env.push_back (a); }
+        std::vector<int> hits; for (size_t k = 1; k < env.size(); ++k) if (env[k] > 0.5 * *std::max_element (env.begin(), env.end()) && env[k - 1] < 0.3 * env[k]) hits.push_back ((int) k);
+        double per = hits.size() >= 3 ? (hits.back() - hits.front()) * 0.01 / (double) (hits.size() - 1) : 0.0;
+        printf ("INFO EPROM PERC KICK on %.2f Hz: %d hits, every %.3f s\n", C2 / 16.0, (int) hits.size(), per);
+        check (hits.size() >= 5 && fabs (per - 16.0 / C2) < 0.012, "EPROM PERC KICK at 4.09 Hz: a rhythm, a hit every 0.245 s (s)", per);
+    }
+    // every wave of the ROM (and the knobs at their edges): finite, under full scale
+    {
+        double pk = 0; bool bad = false;
+        for (int w = 0; w < 512; w += 3)
+        {
+            const int mode = w % 4;
+            const auto s = ep (0.08, 12.0f + (float) (w % 5) * 9.0f, [&] () {
+                e->setParam (0, P_A, ((float) (w / 64) + 0.5f) / 8.0f); e->setParam (0, P_B, ((float) ((w / 8) % 8) + 0.5f) / 8.0f); e->setParam (0, P_C, ((float) (w % 8) + 0.5f) / 8.0f);
+                if (mode == 1) { e->setParam (0, P_D, 1.0f); e->setParam (0, S (3), 1.0f); }
+                if (mode == 2) { e->setParam (0, P_E, 1.0f); e->setParam (0, S (2), 0.75f); e->setParam (0, S (1), 1.0f); }
+                if (mode == 3) { e->setParam (0, S (9), 1.0f); e->setParam (0, S (13), 1.0f); e->setParam (0, S (12), 1.0f); e->setParam (0, S (7), 1.0f); } });
+            for (float v : s) { if (! std::isfinite (v)) bad = true; pk = std::max (pk, (double) fabs (v)); }
+        }
+        check (! bad && pk < 1.5, "EPROM: every third wave of the ROM, SYNC and its sweep at their top, LIN FM stalling, one bit, the ladder off: finite (peak)", pk);
+    }
+    // its cost against CUBE's: one held voice, 10 s
+    {
+        auto cost = [&] (int m) {
+            e->init (48000.f, 1);
+            for (int t = 0; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
+            e->setParam (0, P_MACH, machineVal (m)); e->setParam (0, P_VOL, 0.8f); e->setParam (0, P_DEC, 1.0f);
+            float d[NUM_SIDES]; const int k = machineSideDefaults (m, d); for (int q = 0; q < k; ++q) e->setParam (0, sideParam (q), d[q]);
+            e->audition (0, 1.0f, 24.0f);
+            std::vector<float> l (128), r (128);
+            const auto c0 = std::chrono::steady_clock::now();
+            for (int b = 0; b < 48000 * 10 / 128; ++b) e->process (l.data(), r.data(), 128, nullptr);
+            return std::chrono::duration<double> (std::chrono::steady_clock::now() - c0).count(); };
+        const double tE = cost (M_EPROM), tC = cost (M_CUBE), tI = cost (M_SY_RAW);
+        printf ("INFO cost of 10 s, one held voice (the whole engine): EPROM %.3f s, CUBE %.3f s, SY·RAW %.3f s\n", tE, tC, tI);
+    }
+    printf ("%s (%d failed)\n", fails ? "EPROM: FAILED" : "EPROM: all passed", fails);
+    delete e;
+    return fails ? 1 : 0;
+}
 static int cubetest (bool tbl)
 {
     int fails = 0;
@@ -7442,6 +7555,7 @@ int main (int argc, char** argv)
     if (argc >= 2 && ! strcmp (argv[1], "v71")) return v71test();
     if (argc >= 2 && ! strcmp (argv[1], "v73")) return v73test (argc >= 3 && ! strcmp (argv[2], "table"));
     if (argc >= 2 && ! strcmp (argv[1], "cube")) return cubetest (argc >= 3 && ! strcmp (argv[2], "table"));
+    if (argc >= 2 && ! strcmp (argv[1], "eprom")) return epromtest();
     if (argc >= 2 && ! strcmp (argv[1], "west")) return westtest();
     if (argc >= 2 && ! strcmp (argv[1], "weft")) return wefttest();
     if (argc >= 2 && ! strcmp (argv[1], "ecrv")) return ecrvtest();

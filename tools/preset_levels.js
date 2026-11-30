@@ -46,7 +46,7 @@ function kweight(x) {
 const OFFSET = { 'BD·VA': 2.5, 'BD·FM': 2.5, 'SD·VA': -0.5, 'SD·FM': -0.5, 'HH·MT': -4, 'CP·NZ': -1.5, 'FM·X': -2, 'NOISE': -4, 'IMPLS': -3,
   'SY·RAW': -1, 'BYTE': -5, 'µLOOP': -2, 'BUG': -3, 'CHAOS': -5, 'VOX': -2, 'CZ·PD': -2, 'FRACT': -2, 'ITERA': 0.5, 'TRIO': -2,
   'SINE': 1, 'DATA': -3, 'FM·Z': 1, 'HARD': 1.5, 'HEX·BD': 2.5, 'HEX·SD': -0.5, 'HEX·TM': -1,
-  'MACRO': -1, 'RAM': 0, 'HALO': -4, 'BREAK': 0, 'STRUM': -3, 'CHOIR': -4, 'ALLOY': -2, 'CHIMERA': 0, 'CUBE': -1, 'WEST': -2, 'HOWL': -3, 'MANTRA': -4 };
+  'MACRO': -1, 'RAM': 0, 'HALO': -4, 'BREAK': 0, 'STRUM': -3, 'CHOIR': -4, 'ALLOY': -2, 'CHIMERA': 0, 'CUBE': -1, 'EPROM': -1, 'WEST': -2, 'HOWL': -3, 'MANTRA': -4 };
 // CHIMERA: by the category of its sample (KICK SNARE CLAP HAT PERC 808 CYMB VOX FX LOOP), as the machines of each family
 const CHIM_OFFSET = [2.5, -0.5, -1.5, -4, -3, 1.5, -4, -2, -2, -2];
 const TARGET = -21;     // LUFS-like, loudest 100 ms, single hit at full velocity

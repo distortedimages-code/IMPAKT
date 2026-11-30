@@ -139,6 +139,7 @@ void ImpaktProcessor::applyOp (const EngineOp& o)
         case EngineOp::BreakClear: e.breakClear (o.t); break;
         case EngineOp::BreakBars:  e.breakBars (o.t, o.p); break;
         case EngineOp::Cube:       meters.cubeT.store (o.t, std::memory_order_relaxed); break;
+        case EngineOp::Eprom:      meters.epromT.store (o.t, std::memory_order_relaxed); break;
         case EngineOp::CubeClear:  e.cubeClear (o.t); break;
         case EngineOp::West:       meters.westT.store (o.t, std::memory_order_relaxed); break;
         case EngineOp::Release:    e.release (o.t, (float) o.p); break;
@@ -200,6 +201,7 @@ void ImpaktProcessor::pushOpsFromUi (const juce::var& payload)
         else if (name == "bclr")  { op.type = EngineOp::BreakClear; op.t = inum (1); if (op.t >= 0 && op.t < sk::BRK_SLOTS) { const juce::ScopedLock sl (stateLock); brkNames[op.t] = {}; } }
         else if (name == "bbar")  { op.type = EngineOp::BreakBars; op.t = inum (1); op.p = inum (2); }
         else if (name == "cube")  { op.type = EngineOp::Cube; op.t = inum (1); }
+        else if (name == "eprom") { op.type = EngineOp::Eprom; op.t = inum (1); }
         else if (name == "west")  { op.type = EngineOp::West; op.t = inum (1); }
         else if (name == "cclr")  { op.type = EngineOp::CubeClear; op.t = inum (1); if (op.t >= 0 && op.t < sk::CUBE_BANKS) { const juce::ScopedLock sl (stateLock); cubeNames[op.t] = {}; } }
         else if (name == "rel")   { op.type = EngineOp::Release; op.t = inum (1); op.p = inum (2); }   // p: the note (KEY mode)
@@ -916,6 +918,11 @@ void ImpaktProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     {
         float wi[sk::WS_INFO]; engine->westInfo (wt, wi);
         for (int k = 0; k < sk::WS_INFO; ++k) meters.west[k].store (wi[k], std::memory_order_relaxed);
+    }
+    if (const int et = meters.epromT.load (std::memory_order_relaxed); et >= 0)
+    {
+        float ei[sk::EP_INFO]; engine->epromInfo (et, ei);
+        for (int k = 0; k < sk::EP_INFO; ++k) meters.eprom[k].store (ei[k], std::memory_order_relaxed);
     }
     // RADIO: the receivers the tracks play (the network keeps those connected), the track the page shows, the receivers
     {

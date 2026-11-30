@@ -91,6 +91,7 @@ target_sources(IMPAKT PRIVATE
     ../core/sk_alloy.cpp
     ../core/sk_chimera.cpp
     ../core/sk_cube.cpp
+    ../core/sk_eprom.cpp
     ../core/sk_west.cpp
     ../core/sk_howl.cpp
     ../core/sk_mantra.cpp

@@ -115,7 +115,7 @@ function measure(m, params, tone) {
 // LP only takes what is barely there (A-weighted share and energy share), never on the hats
 const ROLE = {
   K: { ids: ['BD·VA', 'BD·FM', 'HARD', 'HEX·BD', 'SINE', 'FM·Z'], hpMax: 30, hpLoss: 0.01, lpMin: 10000 },
-  B: { ids: ['SY·RAW', 'TRIO', 'CZ·PD', 'FM·X', 'ITERA', 'MACRO', 'VOX', 'ALLOY', 'CUBE', 'WEST'], hpMax: 120, hpLoss: 0.01, lpMin: 8000, pitched: true },
+  B: { ids: ['SY·RAW', 'TRIO', 'CZ·PD', 'FM·X', 'ITERA', 'MACRO', 'VOX', 'ALLOY', 'CUBE', 'EPROM', 'WEST'], hpMax: 120, hpLoss: 0.01, lpMin: 8000, pitched: true },
   S: { ids: ['SD·VA', 'SD·FM', 'HEX·SD'], hpMax: 120, hpLoss: 0.02, lpMin: 12000 },
   T: { ids: ['HEX·TM'], hpMax: 60, hpLoss: 0.02, lpMin: 10000 },
   C: { ids: ['CP·NZ'], hpMax: 300, hpLoss: 0.03, lpMin: 12000 },

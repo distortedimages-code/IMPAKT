@@ -1,5 +1,32 @@
 # Versions d'IMPAKT
 
+## 0.91.0
+
+- **EPROM, une 48e machine** (famille **SYNTH**) : un VCO analogique modélisé qui fait défiler une ROM de 8 bits, sans
+  processeur entre les deux, en hommage aux oscillateurs à tables d'ondes sans processeur du modulaire. Chaque cycle du
+  VCO avance un compteur d'une adresse ; l'octet lu part droit dans un convertisseur. Le VCO tourne à 256 fois la note
+  (16,7 kHz pour un do 2) : les marches restent collées à la note, et ce qu'elles ajoutent tombe sur ses harmoniques.
+  - **La ROM** : 512 ondes de 256 octets (128 Ko, une EPROM de 1 Mbit), rangées en cube et adressées par trois chiffres,
+    **A B C** (0 à 7), comme les afficheurs d'un module. A est la famille : **BASIC** (des formes, et ce qu'on leur fait),
+    **PULSE** (64 largeurs : les parcourir fait une PWM), **HARM** (des recettes de partiels, de 1 à 64), **VOX** (des
+    voyelles et la taille de la voix), **RAND** (du hasard, du brut au lissé), **LOGIC** (des opérations 8 bits sur
+    l'adresse), **FM** (un rapport, un indice), **PERC** (un coup dans un cycle : joué très bas, un rythme). Les potards
+    B et C affichent le nom de l'onde dans la famille. Toutes les ondes sont faites ici.
+  - **SYNC** : le VCO de 1 à 8 fois la note, le compteur remis à zéro par la note (la synchro dure). **FM** : depuis un
+    sinus à **FMR** fois la note, exponentielle ou linéaire (**FMT** : la linéaire cale à zéro, comme un cœur qui ne sait
+    pas tourner à l'envers). Page **VCO** : FMR, FMT, **SWEP** et **STIM** (un balayage de la synchro à chaque coup),
+    **PENV** et **PTIM** (une enveloppe de hauteur), **DRFT** (la dérive lente du cœur, son jitter, sa justesse qui
+    baisse en haut de la tessiture).
+  - Page **ROM** : **STEP** (256 à 8 marches par cycle), **BITS** (8 à 1 : les lignes basses tenues à zéro), **TAP** (une
+    ligne de données seule, D7 à D0 : une onde carrée tirée des bits) et **TMIX**, **SUB** (un carré une octave en
+    dessous, tiré du débordement du compteur), **DAC** (l'échelle du convertisseur déséquilibrée), **TONE** (son filtre RC).
+  - **L'écran** : les trois chiffres allumés, l'escalier lu (le compteur qui court dessus), et sous lui les huit lignes de
+    données, D7 en haut, comme un dump de la ROM (la ligne prise par TAP en rouge) ; l'horloge du VCO en haut à droite.
+  - L'escalier est rendu exactement (l'aire de chaque marche sur chaque échantillon, au double de la fréquence) : il reste
+    harmonique à plus de 99,9 % jusqu'au do 6 (1 kHz), sans repliement audible.
+  - 18 presets.
+- **VOX** passe dans la famille **CHORDS + VOICE**, à côté de CHOIR, pour laisser huit machines à la famille SYNTH.
+
 ## 0.90.2
 
 - **Une piste HALO ne tourne plus sans fin après le stop.** Au stop, HALO laisse finir la montée (SWEL) de l'accord

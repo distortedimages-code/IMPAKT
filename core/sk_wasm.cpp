@@ -178,6 +178,9 @@ EXPORT(sk_radio_state) void   sk_radio_state (int k, int st, int kind)   { E.rad
 EXPORT(sk_radio_meter) void   sk_radio_meter (int k, float dbm)          { E.radioMeter (k, dbm); }
 EXPORT(sk_radio_use)   int    sk_radio_use()                             { return E.radioUse(); }
 EXPORT(sk_radio_info)  const float* sk_radio_info (int t)                { E.radioInfo (t, RADINFO); return RADINFO; }
+// EPROM (v91): playing, A B C, the steps, the bits, SYNC, the clock, the counter, TAP, the note; the bytes it reads (sk_eprom.h)
+static float EPINFO[sk::EP_INFO];
+EXPORT(sk_eprom_info)  const float* sk_eprom_info (int t)                { E.epromInfo (t, EPINFO); return EPINFO; }
 EXPORT(sk_radio_rx)    const float* sk_radio_rx()                        { E.radioRxInfo (RADRX); return RADRX; }
 // (what the decoder found: rate, channels, kbit/s)
 EXPORT(sk_radio_fmt)   int    sk_radio_fmt (int k, int what)             { sk::RadioDec& d = rdec (k); return what == 0 ? d.rate : what == 1 ? d.chans : d.kbps; }

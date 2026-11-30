@@ -2,7 +2,7 @@
 'use strict';
 
 // ------------------------------------------------------------------ model constants (mirror core/sk_engine.h)
-const NT = 8, NS = 16, NSTEP = 64, NPAT = 128, NP = 284, NG = 190, NM = 47, MS = 64, MS32 = 32, NIR = 24, NORG = 36, RAT_MAX = 16;
+const NT = 8, NS = 16, NSTEP = 64, NPAT = 128, NP = 284, NG = 190, NM = 48, MS = 64, MS32 = 32, NIR = 24, NORG = 36, RAT_MAX = 16;
 // LFO destinations (core LFO_DEST): 24 until v4, then the retrig rate / count / velocity curve, then (v8) PRISM's,
 // then (v10) HP, LP and the mid frequency of TONE. The envelope followers use the same list
 const NDEST = 38, NDEST_V4 = 24, NDEST_V7 = 27, NDEST_V9 = 35;
@@ -242,6 +242,7 @@ const HOWL_M = 43;     // (v81: a guitar held up to a screaming amp, its own cho
 const STENCIL_M = 44;  // (v83: an FX machine, a stereo delay of zones, the Mimeophon's homage)
 const MANTRA_M = 45;   // (v84: eight voices on one supply, driving each other)
 const RADIO_M = 46;    // (v87: the radio: four receivers on the network, an internet station or a shortwave receiver each)
+const EPROM_M = 47;    // (v91: an analogue VCO clocking an 8-bit ROM of 512 waves)
 // v61 (projects v21): STRING, MODAL and the three WT machines are gone, MATTER and LATEX in, the machines renumbered. The
 // conversions of older projects run on v20's numbers (M20, mof20), then toV21 moves them onto today's (om21)
 const NM20 = 42, M20 = { ULOOP: 12, RAM: 30, HALO: 33, BREAK: 34, STRUM: 40, CHOIR: 41 };
@@ -448,6 +449,19 @@ const fWeftNote = v => { const n = 48 + Math.round((v - 0.5) * 48); return NOTE_
 // v87, RADIO (core/sk_radio.h): its modes, LEN (sixteenths, FREE last), SQL's threshold (dB), the AIR side's BAND
 // (FULL .. 250 Hz), CNTR (300 Hz .. 3 kHz), RATE (0.04 .. 4 Hz), SHFT on LIVE (25 Hz a semitone of TUNE: +- 600 Hz)
 const RADIO_MODES = ['LIVE', 'LOOP', 'DIG'];
+// v91: EPROM's families (A) and, for each, what B and C pick in it (core/sk_eprom.cpp)
+const EP_FAM = ['BASIC', 'PULSE', 'HARM', 'VOX', 'RAND', 'LOGIC', 'FM', 'PERC'];
+const EP_PW = (b, c) => Math.round((b * 8 + c + 1) / 65 * 100) + '%';
+const EP_NAMES = [
+  { b: ['SIN', 'TRI', 'SAW', 'SQR', 'P25', 'HSIN', 'ASIN', 'RAMP'], c: ['RAW', '+OCT', 'FOLD', 'CLIP', 'POW', 'MIRR', 'QNT', 'PD'] },
+  { b: (b) => '≥' + EP_PW(b, 0), c: (b, c) => 'W ' + EP_PW(b, c) },
+  { b: ['SAW', 'SQR', 'EQUAL', 'OCT', 'ORGAN', 'ODD', 'HIGH', 'PRIME'], c: ['1 P', '2 P', '3 P', '4 P', '6 P', '8 P', '16 P', '64 P'] },
+  { b: ['A', 'E', 'I', 'O', 'U', 'AE', 'ER', 'M'], c: [0, 1, 2, 3, 4, 5, 6, 7].map(c => Math.round(55 * Math.pow(2, c * 3 / 7)) + 'Hz') },
+  { b: [1, 2, 3, 4, 5, 6, 7, 8].map(s => 'SEED ' + s), c: ['RAW', 'H2', 'H4', 'H8', 'H16', 'H32', 'S16', 'S6'] },
+  { b: ['XOR', 'MUL', 'AND', 'REV', 'GRAY', 'OR', 'POP', 'SQR'], c: [1, 2, 3, 4, 5, 6, 7, 8].map(k => 'K' + k) },
+  { b: ['1:1', '1:2', '1:3', '2:1', '3:2', '1:4', '3:1', '5:2'], c: ['I .5', 'I 1', 'I 1.5', 'I 2', 'I 3', 'I 4', 'I 6', 'I 8'] },
+  { b: ['KICK', 'SNARE', 'TICKS', 'STAIR', 'DECAY', 'BURST', 'SINC', 'METAL'], c: [1, 2, 3, 4, 5, 6, 7, 8].map(s => 'SHP ' + s) }];
+const epName = (a, which, b, c) => { const L = EP_NAMES[a][which]; return typeof L === 'function' ? L(b, c) : L[which === 'b' ? b : c]; };
 const RADIO_LENS = ['1/16', '1/8', '3/16', '1/4', '3/8', '1/2', '3/4', '1 BAR', '1½BAR', '2 BAR', 'FREE'];
 const fRSql = v => v < 0.005 ? 'OFF' : '−' + Math.abs(Math.round(-66 + 56 * v)) + 'dB';
 const fRShift = v => { const hz = Math.round((v - 0.5) * 48 * 25); return hz === 0 ? '0Hz' : (hz > 0 ? '+' : '−') + Math.abs(hz) + 'Hz'; };
@@ -636,6 +650,14 @@ const MACH = [
       k('GATE', fL(RADIO_LENS), 11), Object.assign(k('SQL', fRSql), { sc: ['OFF', '−10'] }), k('STAT', fOff(fPct)), k('SIDE', fL(['PLAY', 'AIR']), 2)],
     d: [.5, 1, mid(0, 4), mid(0, 3), mid(10, 11), 0, 0, mid(0, 2)],
     sd: [0, .5, 0, .4, 0, 0, 0] },
+  // EPROM (v91, core/sk_eprom): an analogue VCO clocking an 8-bit ROM of 512 waves, no processor between them. A B C the
+  // address (A the family: BASIC PULSE HARM VOX RAND LOGIC FM PERC; B and C the wave in it: epromMeta names them), SYNC
+  // (OFF, or the VCO at x1 .. x8 the note, the counter sent back to 0 by the note), FM (from a sine at FMR x the note),
+  // SIDE (MAIN, VCO, ROM). DEC 10 ms .. 4 s, HOLD at its top. sd: its side places (core machineSideDefaults)
+  { id: 'EPROM', long: '8-BIT ROM · ANALOG VCO CLOCK · BIT TAPS', p: [k('A', fL(EP_FAM), 8), k('B', fU, 8), k('C', fU, 8),
+      Object.assign(k('SYNC', v => v < 0.02 ? 'OFF' : '×' + (1 + 7 * (v - 0.02) / 0.98).toFixed(2)), { sc: ['OFF', '×8'] }), k('FM', fOff(fPct)), k('SIDE', fL(['MAIN', 'VCO', 'ROM']), 3)],
+    d: [.5, .55, mid(0, 8), mid(2, 8), mid(0, 8), 0, 0, mid(0, 3)],
+    sd: [mid(2, 12), mid(0, 2), 0, .53, .5, .4357, .2, mid(0, 6), mid(0, 8), mid(0, 9), .5, 0, 0, 1] },
 ];
 const MACRO_M = 26;
 // MACRO models: the 16 of the first Plaits, then the 8 of version 1.2; what HARMONICS / TIMBRE / MORPH do in each
@@ -683,7 +705,7 @@ const isSwitch = meta => !!meta && !meta.off && meta.n >= 2 && (meta.n <= 5 || !
 const KANA = ['キック', 'ドラム', 'スネア', 'スナップ', 'メタル', 'クラップ', 'エックス', 'ノイズ', 'パルス',
   'シンセ', 'バイト', 'ループ', 'バグ', 'カオス', 'ボイス', 'フェイズ', 'フラクト', 'イテラ', 'トリオ',
   'サイン', 'データ', 'ザップ', 'ハード', 'ヘックス', 'パッド', 'タム', 'マクロ', 'サンプラー', 'コード', 'ブレイク',
-  'リバーブ', 'エコー', 'ベンド', 'テープ', 'コーデック', 'ストラム', 'クワイア', 'アロイ', 'キメラ', 'ファズ', 'キューブ', 'ウエスト', 'ウェフト', 'ハウル', 'ステンシル', 'マントラ', 'ラジオ'];
+  'リバーブ', 'エコー', 'ベンド', 'テープ', 'コーデック', 'ストラム', 'クワイア', 'アロイ', 'キメラ', 'ファズ', 'キューブ', 'ウエスト', 'ウェフト', 'ハウル', 'ステンシル', 'マントラ', 'ラジオ', 'イーピーロム'];
 const cutMask = (u, cuts) => `<mask id="lm${u}" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/>${cuts}</mask>`;
 const NOISE_BITS = '101101011010110101010111101100110011';
 // a pointy-top hexagon (the HEX pads)
@@ -876,6 +898,11 @@ const LOGOS = [
     + [10.5, 14.5, 18.5, 22.5, 26.5, 30.5, 34.5].map((x, i) => `<rect x="${x}" y="${i & 1 ? 24.5 : 21}" width="1.8" height="${i & 1 ? 5 : 8.5}"/>`).join('')
     + '<rect x="27.4" y="17.5" width="3.2" height="14"/><path d="M31 11.5 L41 2.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" fill="none"/>'
     + '<circle cx="12" cy="37" r="2"/><circle cx="36" cy="37" r="2"/>',
+  // EPROM — the chip: its pins down both sides, the notch at its top, the quartz window that erases it, a stair in it
+  u => cutMask(u, '<circle cx="24" cy="24.5" r="9.2" fill="#000"/><circle cx="24" cy="3" r="3.2" fill="#000"/>')
+    + `<rect x="11" y="3" width="26" height="42" rx="2.5" mask="url(#lm${u})"/>`
+    + [0, 1, 2, 3, 4, 5].map(i => `<rect x="5" y="${(7.2 + i * 6.4).toFixed(1)}" width="5" height="2.6"/><rect x="38" y="${(7.2 + i * 6.4).toFixed(1)}" width="5" height="2.6"/>`).join('')
+    + '<path d="M17.5 29.5 V27 H20.4 V24.4 H23.3 V21.8 H26.2 V19.2 H29.2 V29.5 Z"/>',
 ];
 let logoSeq = 0;
 function logoSvg(m, cls) {
@@ -1381,6 +1408,19 @@ SIDE_META[CUBE_M] = [
   k('BITS', fL(['OFF', '12', '10', '8', '6', '4']), 6)];
 SIDE_META[CUBE_M][8].sc = ['5ms', '4s']; SIDE_META[CUBE_M][10].sc = ['2ms', '1s'];
 SIDE_N[CUBE_M] = 3; SIDE3.add(CUBE_M); SIDE_OWN[CUBE_M] = SP(14);
+// v91: EPROM's sides: VCO (the modulator's ratio, EXP or LIN; the sweep on SYNC, STIM; the pitch envelope, PTIM; DRFT,
+// the analogue core's wander, jitter and fall at the top) and ROM (STEP, the counter's length; BITS, the data lines the
+// converter hears; TAP, one data line alone, TMIX its share; SUB; DAC, the ladder mismatched; TONE, its RC)
+SIDE_PAGES[EPROM_M] = [{ id: 'SYN', side: 'VCO', ps: [...SP(7), P.F] }, { id: 'SYN', side: 'ROM', ps: [...SP(14).slice(7), P.F] }];
+SIDE_META[EPROM_M] = [
+  k('FMR', fL(['¼', '½', '1', '1½', '2', '2½', '3', '4', '5', '6', '7', '8']), 12), k('FMT', fL(['EXP', 'LIN']), 2),
+  Object.assign(k('SWEP', fOff(v => '+' + (12 * v * v).toFixed(1))), { sc: ['OFF', '+12'] }), Object.assign(k('STIM', v => fTime(0.005 * Math.pow(400, v))), { sc: ['5ms', '2s'] }),
+  Object.assign(k('PENV', fCubePe), { bip: true, sc: ['−48', '+48', 'OFF'] }), Object.assign(k('PTIM', v => fTime(0.002 * Math.pow(500, v))), { sc: ['2ms', '1s'] }),
+  k('DRFT', fOff(fPct)),
+  k('STEP', fL(['256', '128', '64', '32', '16', '8']), 6), k('BITS', fL(['8', '7', '6', '5', '4', '3', '2', '1']), 8),
+  k('TAP', fL(['OFF', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'D1', 'D0']), 9), k('TMIX', fPct), k('SUB', fOff(fPct)), k('DAC', fOff(fPct)),
+  Object.assign(k('TONE', v => v >= 0.995 ? 'OPEN' : fKHz(400 * Math.pow(2, v * 5.6))), { sc: ['400', 'OPEN'] })];
+SIDE_N[EPROM_M] = 3; SIDE3.add(EPROM_M); SIDE_OWN[EPROM_M] = SP(14);
 // v81: HOWL's pages (core/sk_howl.h): STRING (the pick, the damping, the strings ringing each other, v82: the pickups'
 // hum, the feedback's bloom, the drift, the arm), AMP (the preamp, the fuzz, the tone stack's TONE BASS MID, the power
 // stage's sag, the level) and (v82) LOOP: the feedback's own controls (the air's length, a micro-delay gliding when
@@ -1626,6 +1666,14 @@ function cubeMeta(t, p) {
   const user = idx(t === ui.t ? shownValue(P.S7).v : state.tracks[t].p[P.S7], 2) === 1;
   return k('Z', v => { const z = v * 7, i = Math.round(z); return Math.abs(z - i) < 0.05 ? cubeBankLabel(i, user) : (1 + z).toFixed(1); });
 }
+// v91: EPROM: B and C named in A's family (as the track shows them: its locks on the step being edited), DEC as CUBE's
+function epromMeta(t, p) {
+  if (p === P.DEC) return CUBE_DEC;
+  if (p !== P.B && p !== P.C) return null;
+  const sv = q => t === ui.t ? shownValue(q).v : state.tracks[t].p[q];
+  const a = idx(sv(P.A), 8), b = idx(sv(P.B), 8);
+  return p === P.B ? k('B', v => epName(a, 'b', idx(v, 8), 0), 8) : k('C', v => epName(a, 'c', b, idx(v, 8)), 8);
+}
 const side3 = t => { const m = mof(state.tracks[t].p[P.MACH]); return SIDE3.has(m) ? idx(state.tracks[t].p[P.F], SIDE_N[m]) : -1; };
 const haloSide = t => mof(state.tracks[t].p[P.MACH]) === HALO_M ? idx(state.tracks[t].p[P.F], SIDE_N[HALO_M]) : -1;
 const sidePage = () => { if (ui.all) return null; const s = side3(ui.t); return s > 0 ? SIDE_PAGES[mof(trk().p[P.MACH])][s - 1] : null; };
@@ -1840,6 +1888,7 @@ function paramMeta(t, p) {
   if (fxM(m)) { const r = fxMeta(t, m, p); if (r) return r; }
   if (m === CHIM_M) { const r = chimMeta(t, p); if (r) return r; }
   if (m === CUBE_M) { const r = cubeMeta(t, p); if (r) return r; }
+  if (m === EPROM_M) { const r = epromMeta(t, p); if (r) return r; }
   if (m === WEST_M) { const r = westMeta(t, p); if (r) return r; }
   if (isSide(p)) return sideMeta(t, m, p);
   // TRIO: in SYNC and PMOD the C knob is the envelope sweep; on LP the track filter is its 4-pole
@@ -3762,6 +3811,73 @@ function drawCube(c, col, w, h) {
   if (ci && ci[8] > 0.5) lcdTag(c, col, 'MAKING A BANK…', 4, h - 13, 'inv');
 }
 
+// ------------------------------------------------------------------ EPROM (v91): its screen
+// The address as the module would show it, three digits lit (A B C); the stair the converter reads (its N steps, BITS
+// applied), the counter's place on it while it plays; under it the data lines, D7 at the top: each step's bits, lit
+// where they are high (the ROM's dump), the tapped line in red, the lines BITS holds low dimmed; along the top the
+// family, the wave, STEP and BITS, SYNC and the clock the VCO runs at
+const epromShown = () => !ui.all && curMachine() === EPROM_M;
+function syncEprom() {
+  const want = epromShown() ? ui.t : -1;
+  if (want !== ui.epT) { ui.epT = want; send(['eprom', want]); }
+}
+const SEG7 = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07];     // segments a .. g of the digits 0 .. 7
+function seg7(c, x, y, w, h, d, ink, dim) {
+  const s = Math.max(2, Math.round(w / 5)), m = SEG7[d & 7], hh = Math.round(h / 2);
+  const S = [[s, 0, w - 2 * s, s], [w - s, s, s, hh - s], [w - s, hh, s, h - hh - s], [s, h - s, w - 2 * s, s], [0, hh, s, h - hh - s], [0, s, s, hh - s], [s, hh - Math.floor(s / 2), w - 2 * s, s]];
+  S.forEach((g, i) => { c.fillStyle = (m >> i) & 1 ? ink : dim; c.fillRect(Math.round(x + g[0]), Math.round(y + g[1]), Math.round(g[2]), Math.round(g[3])); });
+}
+function drawEprom(c, col, w, h, now) {
+  const sv = q => shownValue(q).v, ei = ui.eprom, on = !!(ei && ei[0] > 0.5);
+  const A = ei ? Math.round(ei[1]) : idx(sv(P.A), 8), B = ei ? Math.round(ei[2]) : idx(sv(P.B), 8), C = ei ? Math.round(ei[3]) : idx(sv(P.C), 8);
+  const N = ei && ei[4] > 0 ? Math.round(ei[4]) : [256, 128, 64, 32, 16, 8][idx(sv(P.S8), 6)];
+  const bits = ei && ei[5] > 0 ? Math.round(ei[5]) : 8 - idx(sv(P.S9), 8), tap = idx(sv(P.S10), 9);
+  const sync = ei ? ei[6] : (sv(P.D) >= 0.02 ? 1 + 7 * (sv(P.D) - 0.02) / 0.98 : 0), clk = on ? ei[7] : 0;
+  // the top
+  let x = lcdTag(c, col, EP_FAM[A], 0, 0, 'inv') + 4;
+  x += lcdTag(c, col, epName(A, 'b', B, C) + ' · ' + epName(A, 'c', B, C), x, 0, 'box') + 4;
+  lcdTag(c, col, N + ' STEPS · ' + bits + ' BIT' + (tap ? ' · TAP D' + (8 - tap) : ''), x, 0, 'txt');
+  lcdTag(c, col, (sync > 0 ? 'SYNC ×' + sync.toFixed(2) + ' · ' : '') + 'CLK ' + (clk > 0 ? fKHz(clk) + 'Hz' : '—'), w, 0, on ? 'inv' : 'box', true);
+  // the digits, on the right
+  const top = 15, H = h - top, dw = Math.max(10, Math.min(18, Math.round(H * 0.32))), dh = Math.round(dw * 1.8), gap = Math.round(dw * 0.45);
+  const DW = 3 * dw + 2 * gap, dx = w - DW, dy = top + 2;
+  [A, B, C].forEach((d, i) => {
+    const X = dx + i * (dw + gap);
+    c.save(); c.globalAlpha = 0.18; seg7(c, X, dy, dw, dh, 0, col.dim, col.dim); c.restore();     // (every segment, faint: the unlit ones)
+    seg7(c, X, dy, dw, dh, d, i === 0 ? col.red : col.ink, 'rgba(0,0,0,0)');
+    c.font = col.font; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillStyle = col.dim;
+    c.fillText('ABC'[i], X + dw / 2, dy + dh + 3); c.textAlign = 'left';
+  });
+  // the wave (its steps), and the counter
+  const W1 = dx - 8, H1 = Math.round(H * 0.56), H2 = H - H1 - 4, y2 = top + H1 + 4;
+  lcdFrame(c, col, 0, top, W1, H1, [0.25, 0.5, 0.75], [0.5]);
+  if (ei) {
+    lcdClip(c, 0, top, W1, H1);
+    const X = j => 2 + (W1 - 4) * j / N, Y = v => top + H1 - 3 - (H1 - 6) * v / 255;
+    c.strokeStyle = col.ink; c.lineWidth = 1; c.beginPath();
+    for (let j = 0; j < N; j++) { const y = Math.round(Y(ei[16 + j])) + 0.5; if (j) c.lineTo(Math.round(X(j)) + 0.5, y); else c.moveTo(Math.round(X(0)) + 0.5, y); c.lineTo(Math.round(X(j + 1)) + 0.5, y); }
+    c.stroke();
+    if (on) { c.fillStyle = col.red; c.fillRect(Math.round(X(ei[8] * N)), top + 1, 1, H1 - 2); }
+    c.restore();
+  } else lcdTag(c, col, 'WAITING FOR THE AUDIO', 4, top + 3, 'txt', false, col.dim);
+  // the data lines: D7 at the top
+  lcdFrame(c, col, 0, y2, W1, H2);
+  if (ei) {
+    const rh = (H2 - 4) / 8, cw = (W1 - 4) / N;
+    for (let r = 0; r < 8; r++) {
+      const bit = 7 - r, held = bit < 8 - bits, ry = Math.round(y2 + 2 + r * rh), rhh = Math.max(1, Math.round(rh) - 1);
+      c.fillStyle = tap && 8 - tap === bit ? col.red : held ? col.dim : col.ink;
+      let run = -1;
+      for (let j = 0; j <= N; j++) {
+        const lit = j < N && (Math.round(ei[16 + j]) >> bit) & 1;
+        if (lit && run < 0) run = j;
+        if (!lit && run >= 0) { const xa = Math.round(2 + run * cw), xb = Math.round(2 + j * cw); c.fillRect(xa, ry, Math.max(1, xb - xa - (cw > 3 ? 1 : 0)), rhh); run = -1; }
+      }
+      if (held) { c.fillStyle = col.dim; c.fillRect(2, ry + (rhh >> 1), W1 - 4, 1); }
+    }
+  }
+}
+
 // ------------------------------------------------------------------ WEST (v76): its screen
 // The folder's curve (CELL's five cells or the SINE; the span TIMB and SYMM send the wave across lit, the rest dim; its
 // drive in volts, or how many times round the sine), the gates' vactrols (v78: gate 1's, gate 2's beside it when it is
@@ -4293,6 +4409,7 @@ function onPos(d) {
   // plugin sends the banks' names and states when they change
   ui.cube = d.cube || null;
   ui.west = d.west || null;
+  ui.eprom = d.eprom || null;    // (v91: EPROM on the page: its address, clock, counter, the bytes it reads)
   // RADIO: the track shown (its receiver, the loop, the history's peaks); the receivers; the answers to the panel's questions
   ui.radio = d.radio || null;
   if (d.radios) radioUpdate(d.radios);
@@ -4340,6 +4457,7 @@ function onPos(d) {
   if (!d.chim && chimShown() && performance.now() - (ui.chimAsk || 0) > 1000) { ui.chimAsk = performance.now(); send(['chm', ui.t]); }
   if (!d.cube && cubeShown() && performance.now() - (ui.cubeAsk || 0) > 1000) { ui.cubeAsk = performance.now(); send(['cube', ui.t]); }
   if (!d.west && westShown() && performance.now() - (ui.westAsk || 0) > 1000) { ui.westAsk = performance.now(); send(['west', ui.t]); }
+  if (!d.eprom && epromShown() && performance.now() - (ui.epAsk || 0) > 1000) { ui.epAsk = performance.now(); send(['eprom', ui.t]); }
   if (!d.radio && radioShown() && performance.now() - (ui.radAsk || 0) > 1000) { ui.radAsk = performance.now(); send(['radt', ui.t]); }
   // the engine forgets which track to analyse when it (re)starts: ask again
   if (!d.spec && ui.specT !== undefined && performance.now() - (ui.specAsk || 0) > 1000) { ui.specAsk = performance.now(); send(['spec', ui.t]); }
@@ -6258,8 +6376,8 @@ const GROUPS = [
   ['SNARE + PERC', ['SD·VA', 'SD·FM', 'CP·NZ', 'HEX·SD', 'HEX·TM']],
   ['METAL + NOISE', ['HH·MT', 'ALLOY', 'ITERA', 'DATA', 'NOISE', 'IMPLS', 'BYTE']],
   ['LOOP + TEXTURE', ['CHIMERA', 'BREAK', 'RAM', 'RADIO', 'µLOOP', 'FRACT', 'BUG', 'CHAOS']],
-  ['SYNTH', ['SY·RAW', 'TRIO', 'CZ·PD', 'FM·X', 'VOX', 'MACRO', 'CUBE', 'WEST']],
-  ['CHORDS + VOICE', ['HALO', 'STRUM', 'CHOIR', 'HOWL', 'MANTRA']],
+  ['SYNTH', ['SY·RAW', 'TRIO', 'CZ·PD', 'FM·X', 'MACRO', 'CUBE', 'EPROM', 'WEST']],
+  ['CHORDS + VOICE', ['HALO', 'STRUM', 'CHOIR', 'VOX', 'HOWL', 'MANTRA']],     // (v91: VOX here, the formant voice; EPROM in SYNTH)
   ['FX', ['VERB', 'ECHO', 'BEND', 'TAPE', 'CODEC', 'FUZZ', 'WEFT', 'STENCIL']],
 ];
 const ORDER = GROUPS.flatMap(([, ids]) => ids.map(id => MACH.findIndex(m => m.id === id)));
@@ -7699,7 +7817,7 @@ function syncFxm() {
   if (want !== ui.fxmT) { ui.fxmT = want; send(['fxm', want]); }
 }
 function renderAll() {
-  syncPrism(); syncHalo(); syncBreak(); syncFxm(); syncChim(); syncCube(); syncWest(); syncRadio();
+  syncPrism(); syncHalo(); syncBreak(); syncFxm(); syncChim(); syncCube(); syncEprom(); syncWest(); syncRadio();
   // CHIMERA: the bank's sounds, the first time a track (or a pattern) plays it
   if (!ui.bankAsked && (state.tracks.some(t => mof(t.p[P.MACH]) === CHIM_M) || state.pats.some(pt => pt && pt.tracks.some(t => mof(t.p[P.MACH]) === CHIM_M)))) {
     ui.bankAsked = true; if (backend.bankLoad) backend.bankLoad();
@@ -7736,6 +7854,7 @@ function drawOverview(now) {
   if (fxmShown()) { drawFxm(c, col, w, h, now); return; }
   if (chimShown()) { drawChim(c, col, w, h, now); return; }
   if (cubeShown()) { drawCube(c, col, w, h); return; }
+  if (epromShown()) { drawEprom(c, col, w, h, now); return; }
   if (westShown()) { drawWest(c, col, w, h, now); return; }
   if (radioShown()) { drawRadio(c, col, w, h, now); return; }
   const gap = 2, lab = 12, cols = NS, rows = NT;
