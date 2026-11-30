@@ -12,7 +12,7 @@ struct EngineOp
 {
     enum Type : int { Param, Trig, Lock, ClearLocks, Ratchet, Len, Speed, Mute, Global, Play, Audition, Reset, Panic, Scale, QTrack, Spec,
                       Rec, RamStart, RamClear, Prism, Trigless, Halo, Break, BreakClear, BreakBars, Fxm,
-                      Release, PatCur, PatAll, PatEdit, PatClear, PatQueue, PatChain, PatChainLen, PatChg, Ribbon, Chim, Cube, CubeClear, West, RamCopy, RamSwap, Touch, Radio };
+                      Release, PatCur, PatAll, PatEdit, PatClear, PatQueue, PatChain, PatChainLen, PatChg, Ribbon, Chim, Cube, CubeClear, West, RamCopy, RamSwap, Touch, Radio, Eprom };
     int type = Param;
     int t = 0, s = 0, p = 0;
     float v = 0.0f;
@@ -113,6 +113,8 @@ public:
         std::atomic<int> cubeT { -1 };                             // CUBE shown by the page: where A and B are, the banks, the wave
         std::atomic<float> cube[sk::CUBE_INFO];
         std::atomic<int> cubeVer { 0 };                            // CUBE's banks: a change (loaded, made, cleared)
+        std::atomic<int> epromT { -1 };                            // EPROM shown by the page (v91): its address, clock, counter, the bytes it reads
+        std::atomic<float> eprom[sk::EP_INFO];
         std::atomic<int> westT { -1 };                             // WEST shown by the page: its light, step, pulses, folder, gate
         std::atomic<float> west[sk::WS_INFO];
         std::atomic<int> chimT { -1 };                             // CHIMERA shown by the page: the bank, the track's last hit, its neighbours
@@ -127,7 +129,7 @@ public:
         std::atomic<float> rad[sk::RADIO_INFO];
         std::atomic<float> radRx[sk::RADIO_RX * sk::RADIO_RX_INFO];
         std::atomic<int> radUse { 0 };
-        UiMeters() { for (auto& m : mix) m.store (0.0f); for (auto& m : spec) m.store (0.0f); for (auto& m : fx) m.store (0.0f); for (auto& m : prism) m.store (0.0f); for (auto& m : halo) m.store (0.0f); for (auto& m : brk) m.store (0.0f); for (auto& m : fxm) m.store (0.0f); for (auto& m : chim) m.store (-1.0f); for (auto& m : cube) m.store (0.0f); for (auto& m : west) m.store (0.0f); for (auto& m : brkSlots) m.store (0.0f); for (auto& m : brkPeaks) m.store (0.0f); for (auto& m : rad) m.store (0.0f); for (auto& m : radRx) m.store (0.0f); }
+        UiMeters() { for (auto& m : mix) m.store (0.0f); for (auto& m : spec) m.store (0.0f); for (auto& m : fx) m.store (0.0f); for (auto& m : prism) m.store (0.0f); for (auto& m : halo) m.store (0.0f); for (auto& m : brk) m.store (0.0f); for (auto& m : fxm) m.store (0.0f); for (auto& m : chim) m.store (-1.0f); for (auto& m : cube) m.store (0.0f); for (auto& m : eprom) m.store (0.0f); for (auto& m : west) m.store (0.0f); for (auto& m : brkSlots) m.store (0.0f); for (auto& m : brkPeaks) m.store (0.0f); for (auto& m : rad) m.store (0.0f); for (auto& m : radRx) m.store (0.0f); }
     } meters;
 
     // CHIMERA's bank (v66): read and decoded once per process, in the background (every instance shares it), from the

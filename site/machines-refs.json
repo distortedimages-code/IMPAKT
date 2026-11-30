@@ -399,5 +399,13 @@
    "https://en.wikipedia.org/wiki/Kurzwellen",
    "https://en.wikipedia.org/wiki/Holger_Czukay"
   ]
+ },
+ "EPROM": {
+  "ref": "Oscillateurs à tables d'ondes sans processeur : ALM Busy Circuits, Bits Happen (2026) ; les EPROM effaçables aux UV",
+  "text": "Un oscillateur numérique peut se passer de tout calcul : un VCO analogique très rapide fait avancer un compteur d'adresses dans une mémoire, et l'octet lu part droit dans un convertisseur. Chaque cycle d'onde a alors un nombre fixe de marches, collées à la note. En 2026, ALM Busy Circuits reprend l'idée dans Bits Happen, un module eurorack sans processeur : un VCO analogique fait défiler 512 formes d'onde de 8 bits rangées en cube (8 × 8 × 8) sur une EPROM qu'on peut remplacer, avec des sorties tirées des bits eux-mêmes pour fabriquer des rythmes. EPROM reprend ce principe avec sa propre ROM de 512 ondes, son VCO modélisé (dérive, synchro, FM exponentielle ou linéaire), ses prises de bits et son sous-octave.",
+  "sources": [
+   "https://busycircuits.com/pages/alm052",
+   "https://synthanatomy.com/2026/11/alm-bits-happen-a-digital-wavetable-oscillator-driven-by-an-analog-vco.html"
+  ]
  }
 }

@@ -10,7 +10,7 @@ CXX=${CXX:-clang++}
 FLAGS="-O2 -std=c++17 -Icore"
 MI="-Icore/mi/compat -Icore/mi"
 objs=""
-for f in core/sk_engine.cpp core/sk_kit.cpp core/sk_mod.cpp core/sk_glitch.cpp core/sk_halo.cpp core/sk_strum.cpp core/sk_choir.cpp core/sk_alloy.cpp core/sk_chimera.cpp core/sk_cube.cpp core/sk_west.cpp core/sk_howl.cpp core/sk_stencil.cpp core/sk_mantra.cpp core/sk_radio.cpp core/sk_radio_dec.cpp core/sk_spring.cpp core/sk_weft.cpp core/sk_bank.cpp core/sk_break.cpp core/sk_fx.cpp core/sk_fuzz.cpp core/sk_send.cpp core/sk_box.cpp core/sk_spec.cpp core/sk_org.cpp \
+for f in core/sk_engine.cpp core/sk_kit.cpp core/sk_mod.cpp core/sk_glitch.cpp core/sk_halo.cpp core/sk_strum.cpp core/sk_choir.cpp core/sk_alloy.cpp core/sk_chimera.cpp core/sk_cube.cpp core/sk_eprom.cpp core/sk_west.cpp core/sk_howl.cpp core/sk_stencil.cpp core/sk_mantra.cpp core/sk_radio.cpp core/sk_radio_dec.cpp core/sk_spring.cpp core/sk_weft.cpp core/sk_bank.cpp core/sk_break.cpp core/sk_fx.cpp core/sk_fuzz.cpp core/sk_send.cpp core/sk_box.cpp core/sk_spec.cpp core/sk_org.cpp \
          core/sk_master.cpp core/sk_rev.cpp core/sk_vintage.cpp core/sk_mix.cpp core/sk_macro.cpp core/sk_grain.cpp \
          core/sk_ott.cpp core/sk_lfo_tables.cpp core/sk_pat.cpp; do
     o="$OUT/$(basename "$f" .cpp).o"

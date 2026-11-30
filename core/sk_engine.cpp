@@ -44,7 +44,9 @@ static const float BASE_HZ[NUM_MACHINES] = {
     65.41f,                                              // CUBE (C2 at TUNE 0)
     130.81f,                                             // WEST (C3)
     0.0f,                                                // WEFT (v78: an FX machine)
-    82.406889f };                                        // HOWL (v81: E2, the chord's root at TUNE 0)
+    82.406889f,                                          // HOWL (v81: E2, the chord's root at TUNE 0)
+    0.0f, 0.0f, 0.0f,                                    // STENCIL (an FX machine), MANTRA, RADIO (as they were: unlisted)
+    65.41f };                                            // EPROM (v91: C2 at TUNE 0)
 
 // RAM: take lengths (steps), slices, the converter's age on its voices
 static const double RAM_STEPS[RAM_TAKES] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 };
@@ -145,7 +147,7 @@ static const float RND_SC[12] = { 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.6f
 // which of A..F each machine reads as a choice (a table, a model, a count, a switch): those never glide
 static const unsigned char STEPPED_AF[NUM_MACHINES] = {
     0, 1, 0, 1, 0, 1, 7, 0, 1, 0, 31, 1, 32, 33, 0, 33, 3, 32, 35, 4, 17, 1, 0, 0, 0, 32, 1, 60, 35, 47,
-    33, 35, 35, 33, 33, 51, 32, 33, 51, 33, 32, 56, 41, 39, 35, 33, 39 };  // (v78, WEFT: SRC, CARR, SIDE; v81, HOWL: CHRD, VOIC, DROP, SIDE; v83, STENCIL: SRC, ZONE, SIDE; v84, MANTRA: TCH, PAGE; v87, RADIO: RX, MODE, LEN, SIDE)
+    33, 35, 35, 33, 33, 51, 32, 33, 51, 33, 32, 56, 41, 39, 35, 33, 39, 39 };  // (v78, WEFT: SRC, CARR, SIDE; v81, HOWL: CHRD, VOIC, DROP, SIDE; v83, STENCIL: SRC, ZONE, SIDE; v84, MANTRA: TCH, PAGE; v87, RADIO: RX, MODE, LEN, SIDE; v91, EPROM: A, B, C, SIDE)
 // RAND on a voice's settings: its offsets, scaled by the knob (a curve: gentle at first, wild at the top)
 // WTF?! (v89; LIVE before it): the hit's draws (LIVE, LOOMND) or the LFO (LFO) on the synthesis settings, by the
 // knob (its curve, the square root of its cube: gentle at first); n: the samples this chunk (0: the hit itself)
@@ -362,6 +364,7 @@ void Engine::init (float sampleRate, int liteMode)
     alloyTables (sr, alHiss);             // (ALLOY's modes, once; its noise's levels at this rate)
     fuzzTables();                         // (FUZZ's circuit, once)
     cubeFactory();                        // (CUBE's factory cube, once)
+    epromFactory();                       // (EPROM's ROM, once)
     cube.busy = -1;
     smoothC = 1.0f - expf_ (-1.0f / (0.0005f * sr)); smoothC4 = 1.0f - expf_ (-4.0f / (0.0005f * sr));
     {
@@ -952,6 +955,11 @@ int machineSideDefaults (int m, float* out)
     static const float CUB[14] = { 24.5f / 49.0f, 0.5f, 0.5f, 0.5f, 0.0f, 0.0f, 0.25f,
                                    0.5f, 0.4f, 0.5f, 0.3f, 0.125f, 0.5f, 1.0f / 12.0f };
     if (m == M_CUBE) { for (int i = 0; i < NUM_SIDES; ++i) out[i] = i < 14 ? CUB[i] : 0.0f; return NUM_SIDES; }
+    // EPROM (v91): VCO (the modulator on the note, EXP; no sweep, 0.12 s; no pitch envelope, 30 ms; a little drift), ROM
+    // (256 steps, 8 bits, no tap, its mix halfway; no sub, the ladder true, the RC open)
+    static const float EPR[14] = { 2.5f / 12.0f, 0.25f, 0.0f, 0.53f, 0.5f, 0.4357f, 0.2f,
+                                   1.0f / 12.0f, 1.0f / 16.0f, 1.0f / 18.0f, 0.5f, 0.0f, 0.0f, 1.0f };
+    if (m == M_EPROM) { for (int i = 0; i < NUM_SIDES; ++i) out[i] = i < 14 ? EPR[i] : 0.0f; return NUM_SIDES; }
     // WEST (v78: EaseLFO's whole panel, sk_west.h): S1 .. S35 (XFAD none, FOLD SINE, no glide, a little drift, the
     // envelope a little on TIMB (TAMT), some velocity, a little warm; the modulator a triangle, FM, on the note, the
     // envelope a little on its index (IAMT), nothing on TIMB, gate 2 not heard (CHB); the pulser endless, even, each
@@ -1027,6 +1035,9 @@ int machineAFDefaults (int m, float* out)
     // MANTRA (v84): a trig touches all eight, no HOLD, the delay's feedback under its middle, a little drive, PLAY
     static const float MTA[6] = { 14.5f / 15.0f, 0.0f, 0.0f, 0.3f, 0.2f, 0.5f / 8.0f };
     if (m == M_MANTRA) { for (int i = 0; i < 6; ++i) out[i] = MTA[i]; return 6; }
+    // EPROM (v91): BASIC, SAW, RAW (A0 B2 C0), SYNC off, no FM, MAIN
+    static const float EPA[6] = { 0.5f / 8.0f, 2.5f / 8.0f, 0.5f / 8.0f, 0.0f, 0.0f, 0.5f / 3.0f };
+    if (m == M_EPROM) { for (int i = 0; i < 6; ++i) out[i] = EPA[i]; return 6; }
     if (m != M_ALLOY) return 0;
     for (int i = 0; i < 6; ++i) out[i] = ALY[i];
     return 6;
@@ -1038,7 +1049,7 @@ static inline bool holdMachine (int m)
 {
     // (RAM keeps its own HOLD: a take plays out, whatever the gate; a loop holds like the others)
     return (m != M_CP_NZ && m != M_FRACT && m != M_ITERA && m != M_HALO && m != M_BREAK && m != M_RAM && m < M_FXVERB)
-        || m == M_ALLOY || m == M_CUBE || m == M_WEST || m == M_RADIO;
+        || m == M_ALLOY || m == M_CUBE || m == M_WEST || m == M_RADIO || m == M_EPROM;
 }
 void Engine::holdSetup (Voice& v, const float* P, int m, float& holdSec)
 {
@@ -1520,6 +1531,9 @@ void Engine::machineTrigger (Voice& v, const float* P)
             break;
         case M_RADIO:
             radioTrigger (v, P);
+            break;
+        case M_EPROM:
+            epromTrigger (v, P);
             break;
         case M_CHOIR:
             choirTrigger (v, P);
@@ -2760,6 +2774,10 @@ void Engine::machineRender (Voice& v, const float* P, int n, float* out)
     // --- RADIO (sk_radio.cpp): a receiver, live, looped or dug into; its air
     case M_RADIO:
         radioRender (v, P, tuneSt, n, out);
+        break;
+    // --- EPROM (sk_eprom.cpp): an analogue VCO clocking an 8-bit ROM
+    case M_EPROM:
+        epromRender (v, P, tuneSt, n, out);
         break;
     // --- HALO: chords for pads (sk_halo.cpp); it builds them in its scale itself
     case M_HALO:

@@ -1192,6 +1192,48 @@ function testWav(bpm, bars, variant) {
         ok('RADIO: the page\'s engine decodes an MP3 stream for a receiver (44.1 kHz stereo, 128 kbit/s) and keeps it in hand', rd.fmt === '44100/2/128' && rd.engine.state === 4 && rd.engine.fill > 0.5,
           JSON.stringify({ fmt: rd.fmt, engine: rd.engine }));
       }
+      // v91: EPROM (N°48, SYNTH): MAIN (A B C, SYNC, FM, SIDE), VCO, ROM; B and C named in A's family; defaults as the
+      // engine's; 18 presets; a pad held: the engine's info for its screen (playing, the address, 256 bytes, the clock)
+      {
+        const ep = {};
+        await page.click('#mid'); await page.waitForTimeout(100);
+        ep.pick = await page.evaluate(() => { const b = document.querySelector('#mpick button[data-m="47"]'); return b ? [b.closest('.pgrp').querySelector('.pgl').textContent, b.querySelector('.pn').textContent, b.querySelector('.pid').textContent, b.querySelector('.pk').textContent].join('|') : null; });
+        await page.locator('#mpick button[data-m="47"]').click(); await page.waitForTimeout(100);
+        ep.main = await kL8(); ep.dec = await kV(1); ep.a = await kV(2); ep.b = await kV(3); ep.c = await kV(4); ep.sync = await kV(5); ep.side = await swOf(7);
+        const setP = (p, v) => page.evaluate(([p, v]) => { const I = window.__impakt; I.setTrackParam(I.P[p], v); I.renderAll(); }, [p, v]);
+        await setP('A', 2.5 / 8); ep.harm = [await kV(2), await kV(3), await kV(4)].join(' ');
+        await setP('A', 1.5 / 8); await setP('B', 3.5 / 8); await setP('C', 7.5 / 8); ep.pulse = [await kV(3), await kV(4)].join(' ');
+        await setP('A', 0.5 / 8); await setP('B', 2.5 / 8); await setP('C', 0.5 / 8); await setP('D', 0.51);
+        ep.sync2 = await kV(5);
+        await setP('D', 0);
+        await setP('F', 0.5); ep.vco = await kL8(); ep.fmr = await kV(0);
+        await setP('F', 0.85); ep.rom = await kL8(); ep.step = await kV(0); ep.tap = await kV(2); ep.tone = await kV(6);
+        await setP('F', 0.1);
+        ep.pre = await page.evaluate(() => window.__impakt.presetEntries(47).length);
+        const M = await page.evaluate(() => window.__impakt.MACH[47]);
+        const wxe = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.resolve(__dirname, '../web/impakt.wasm'))), {}).exports;
+        ep.defs = M.sd.length === 14 && M.sd.every((v, i) => Math.abs(wxe.sk_side_def(47, i) - v) < 1e-4) && wxe.sk_side_def(47, 14) === 0
+          && M.d.slice(2).every((v, i) => Math.abs(wxe.sk_af_def(47, i) - v) < 1e-4);
+        // a pad held: the screen's info (the voice playing, BASIC SAW RAW, 256 steps of 8 bits, the bytes rising, the clock)
+        const ti = await page.evaluate(() => window.__impakt.ui.t);
+        const pad = page.locator('.pad').nth(ti);
+        await pad.dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+        ep.info = null;
+        for (let k = 0; k < 16 && !(ep.info && ep.info.on); k++) {
+          await page.waitForTimeout(60);
+          ep.info = await page.evaluate(() => { const s = window.__impakt.ui.eprom; if (!s) return null;
+            let rise = 0; for (let j = 17; j < 16 + 256; j++) if (s[j] >= s[j - 1]) rise++;
+            return { on: s[0] > 0.5, abc: [s[1], s[2], s[3]].join(''), n: s[4], bits: s[5], clk: Math.round(s[7]), rise, len: s.length }; });
+        }
+        await page.screenshot({ path: `${shotDir}/impakt-${label}-eprom.png`, fullPage: true });
+        await pad.dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
+        ok('EPROM (v91): N°48 in SYNTH; MAIN (A B C SYNC FM SIDE: B and C named in A\'s family), VCO (FMR FMT SWEP STIM PENV PTIM DRFT), ROM (STEP BITS TAP TMIX SUB DAC TONE); defaults as the engine\'s; 18 presets; its screen\'s info while a pad is held',
+          ep.pick === 'SYNTH|N°48|EPROM|イーピーロム' && ep.main === 'TUNE,DEC,A,B,C,SYNC,FM,SIDE' && ep.a === 'BASIC' && ep.b === 'SAW' && ep.c === 'RAW' && ep.sync === 'OFF'
+          && ep.side.opts === 'MAIN,VCO,ROM' && ep.side.on === 'MAIN' && ep.harm === 'HARM EQUAL 1 P' && ep.pulse === '≥38% W 49%' && ep.sync2 === '×4.50'
+          && ep.vco === 'FMR,FMT,SWEP,STIM,PENV,PTIM,DRFT,SIDE' && ep.fmr === '1' && ep.rom === 'STEP,BITS,TAP,TMIX,SUB,DAC,TONE,SIDE' && ep.step === '256' && ep.tap === 'OFF' && ep.tone === 'OPEN'
+          && ep.pre === 19 && ep.defs && ep.info && ep.info.on && ep.info.abc === '020' && ep.info.n === 256 && ep.info.bits === 8 && ep.info.rise > 240 && ep.info.len === 272
+          && ep.info.clk > 256 * 30 && ep.info.clk < 256 * 600, JSON.stringify(ep));
+      }
       // HALO: its CHORD page (REL for DEC, the shapes, the progressions, SIDE a two-way switch), its VOICE page; it plays a
       // held chord, in the scale, shown on the screen with its name
       {
@@ -1778,7 +1820,7 @@ function testWav(bpm, bars, variant) {
       const lx1 = await page.locator('.mnav').boundingBox();
       await page.click('#mprev'); await page.click('#mprev'); const m2 = await page.evaluate(() => Math.floor(window.__impakt.state.tracks[0].p[0] * 64));
       await page.click('#mnext');
-      ok('machine families: 7 groups (KICK, SNARE + PERC, METAL + NOISE, LOOP + TEXTURE, SYNTH, CHORDS + VOICE, FX), LCD arrows follow them and stay put', fam.groups === 7 && fam.order === 47 && fam.uniq === 47
+      ok('machine families: 7 groups (KICK, SNARE + PERC, METAL + NOISE, LOOP + TEXTURE, SYNTH, CHORDS + VOICE, FX), LCD arrows follow them and stay put', fam.groups === 7 && fam.order === 48 && fam.uniq === 48
         && fam.labels === 'KICK|SNARE + PERC|METAL + NOISE|LOOP + TEXTURE|SYNTH|CHORDS + VOICE|FX' && m1 === fam.bdfm && m2 === fam.last && Math.abs(lx0.x - lx1.x) < 0.5,
         JSON.stringify({ fam, m1, m2, lx0: lx0.x, lx1: lx1.x }));
       // TRACK screen (TONE, MOD, FX): the machine's mark, and the spectrum of the track (with the cutoff, FILTER in focus)
@@ -1991,7 +2033,7 @@ function testWav(bpm, bars, variant) {
       await page.evaluate(() => window.__impakt.selectTrack(0));
       // logos in the picker
       const logos = await page.evaluate(() => { document.getElementById('mid').click(); return document.querySelectorAll('#mpick button svg').length; });
-      ok('47 machine logos in the picker', logos === 47, String(logos));
+      ok('48 machine logos in the picker', logos === 48, String(logos));
       await page.evaluate(() => document.body.click());
       // persistence
       await page.waitForTimeout(600);
@@ -2499,7 +2541,7 @@ function testWav(bpm, bars, variant) {
       && pl.opt.kits && pl.opt.kfit.out === 0, JSON.stringify({ mdTabs: pl.mdTabs, opt: pl.opt }));
     ok('v70 plugin: TONE\'s four modules side by side with the BOX (no tabs), the visualiser (its handles) over them, all on the panel', pl.tn70.box && pl.tn70.tabs === 0 && pl.tn70.h > 180
       && pl.tn70.view === 'TVIZ' && pl.tn70.n === 6 && pl.tnFit.out === 0, JSON.stringify(pl.tn70));
-    ok('plugin: the machine picker holds all 47 machines on the panel, in two columns', pl.pick.n === 47 && pl.pick.out === 0 && pl.pick.reach === 47 && pl.pick.cols === 2, JSON.stringify(pl.pick));
+    ok('plugin: the machine picker holds all 48 machines on the panel, in two columns', pl.pick.n === 48 && pl.pick.out === 0 && pl.pick.reach === 48 && pl.pick.cols === 2, JSON.stringify(pl.pick));
     ok('plugin: a pad only selects while the sequence runs, auditions when stopped (and lets go when released: HOLD); track cells on the track\'s screen', pl.run.t === 2 && !pl.run.aud && pl.stop.t === 3 && pl.stop.aud && pl.stop.rel && pl.cell === 5,
       JSON.stringify({ run: pl.run, stop: pl.stop, cell: pl.cell }));
     // v89: WTF?! in the plugin: its row on the panel, in place of LOOP + SCALE, in one line; its settings sent to the engine

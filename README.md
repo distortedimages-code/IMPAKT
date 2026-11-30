@@ -3,7 +3,7 @@
   <img src="brand/impakt-logo-light.svg" alt="IMPAKT, music synthesiser" width="520">
 </picture>
 
-Une boîte à rythme de synthèse : huit pistes, 47 machines, un séquenceur à p-locks, des patterns enchaînés, des effets
+Une boîte à rythme de synthèse : huit pistes, 48 machines, un séquenceur à p-locks, des patterns enchaînés, des effets
 séquencés et une section master. En plugin VST3, en Audio Unit (Mac), en application autonome et dans le navigateur.
 
 **[Télécharger](https://github.com/distortedimages-code/IMPAKT/releases/latest)** ·

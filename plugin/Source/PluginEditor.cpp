@@ -192,6 +192,12 @@ void ImpaktEditor::timerCallback()
         for (int k = 0; k < sk::WS_INFO; ++k) ws.add (proc.meters.west[k].load (std::memory_order_relaxed));
         obj->setProperty ("west", ws);
     }
+    if (proc.meters.epromT.load (std::memory_order_relaxed) >= 0)
+    {
+        juce::Array<juce::var> ep;
+        for (int k = 0; k < sk::EP_INFO; ++k) ep.add (proc.meters.eprom[k].load (std::memory_order_relaxed));
+        obj->setProperty ("eprom", ep);
+    }
     if (proc.meters.chimT.load (std::memory_order_relaxed) >= 0)
     {
         juce::Array<juce::var> cm;
