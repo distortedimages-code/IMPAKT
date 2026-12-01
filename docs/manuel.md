@@ -209,7 +209,9 @@ Quelques-unes se jouent autrement :
 - **EPROM** fait défiler une ROM de 512 ondes de 8 bits au rythme d'un VCO analogique : l'adresse en trois chiffres (**A B C**), la synchro, la FM (jusqu'à la FM linéaire qui passe par zéro, **TZ**), une ligne de bits seule (**TAP**), et un balayage de l'adresse pendant la note (**SCAN**).
 - **RADIO** écoute une station sur internet ou un récepteur ondes courtes (**TUNE**) : en direct, en boucle, ou dans
   ses vingt dernières secondes.
-- **HALO** et **STRUM** jouent des accords : leur NOTE est un degré de la gamme, et l'harmonie reste juste. **HOWL**
+- **HALO** et **STRUM** jouent des accords : leur NOTE est un degré de la gamme, et l'harmonie reste juste. **PROG**
+  enchaîne les accords d'une progression ; les huit dernières (NAPL à STAIR) sont écrites accord par accord, en 16
+  accords, avec une note tenue dans tous. Sur HALO, **FAN** fait éclore chaque accord d'une seule note. **HOWL**
   pose les siens sur six cordes, devant un ampli qui hurle.
 
 ### RAM : l'échantillonneur en direct

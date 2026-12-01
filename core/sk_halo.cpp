@@ -18,7 +18,8 @@ const int SHAPE[HALO_SHAPES][HALO_MAXN] = {
 // I V) FOLIA (i V i VII III VII i V) ROMA (the romanesca: III VII i V) HYMN (I IV vi V); PEDL (i VII VI iv over the tonic
 // held in the bass); the tintinnabuli (kind 2: the tonic's chord, a melody — degrees over the tonic an octave up — and the
 // chord's note under it): TIN↓ (from the octave down the scale) TIN↑ (up it) MIRR (round the third, from above and below,
-// further each time); WALK (random)
+// further each time); v94, the written ones (kind 3, WPROGS: deg[0] which): NAPL VEIL LIFT ANDA HAZE DORN NOIR STAIR;
+// WALK (random)
 struct Prog { int len, kind; signed char deg[24]; signed char semi[24]; };
 const Prog PROGS[HALO_PROGS] = {
     { 1, 0, { 0 }, { 0 } },
@@ -48,8 +49,38 @@ const Prog PROGS[HALO_PROGS] = {
     { 8, 2, { 7, 6, 5, 4, 3, 2, 1, 0 }, { 0 } },
     { 8, 2, { 0, 1, 2, 3, 4, 5, 6, 7 }, { 0 } },
     { 18, 2, { 3, 2, 1, 2, 4, 3, 2, 0, 1, 2, 5, 4, 3, 2, -1, 0, 1, 2 }, { 0 } },
+    { 16, 3, { 0 }, { 0 } }, { 16, 3, { 1 }, { 0 } }, { 16, 3, { 2 }, { 0 } }, { 16, 3, { 3 }, { 0 } },
+    { 16, 3, { 4 }, { 0 } }, { 16, 3, { 5 }, { 0 } }, { 16, 3, { 6 }, { 0 } }, { 16, 3, { 7 }, { 0 } },
     { 0, 0, { 0 }, { 0 } } };
 enum { PROG_WALK = HALO_PROGS - 1 };
+// v94: the written progressions, chord by chord (made by a script from their chords' names, in the key of their
+// first): each chord's root (semitones from the tonic: round it, a fourth or more up taken from below; STAIR climbs an
+// octave), how many notes, its notes over its root in order of weight (the root, the third or the sus, the note held
+// through the progression, then the rest: CHRD takes the first ones). Each holds one note through all its chords: NAPL
+// (I, the Neapolitan, a minor seventh degree: the tonic held), VEIL (minor: i, bVI, iv, the Neapolitan, bVII; the tonic
+// held), LIFT (major with the borrowed bIII, bVI, bII, a minor iv; the fifth held), ANDA (the Andalusian descent in
+// colours; the fifth), HAZE (vi IV I V of the relative major; the fifth over the first chord), DORN (dorian, with the
+// bVI's lydian chord; the ninth), NOIR (minor, the line falling inside the tonic's chord, then down the bVI; the
+// fifth), STAIR (the bass climbing the scale an octave, for a build; the ninth)
+struct WProg { int len; signed char root[HALO_WLEN]; unsigned char n[HALO_WLEN]; signed char iv[HALO_WLEN][HALO_MAXN]; };
+const WProg WPROGS[HALO_WPROGS] = {
+    { 16, { 0, 1, -2, -2, 0, 1, -2, -2, 0, 1, -2, -2, 0, 1, -2, -2 }, { 3, 4, 5, 4, 3, 5, 6, 4, 3, 5, 5, 4, 3, 5, 5, 4 },
+      { { 0, 4, 7 }, { 0, 4, 11, 7 }, { 0, 3, 14, 7, 10 }, { 0, 3, 14, 7 }, { 0, 4, 7 }, { 0, 4, 11, 7, 14 }, { 0, 3, 14, 7, 10, 17 }, { 0, 3, 14, 7 }, { 0, 4, 7 }, { 0, 4, 11, 7, 14 }, { 0, 3, 14, 7, 10 }, { 0, 3, 14, 7 }, { 0, 4, 7 }, { 0, 4, 11, 7, 18 }, { 0, 3, 14, 7, 10 }, { 0, 3, 14, 7 } } },   // NAPL: C Dbmaj7 Bbm9 Bbmadd9 C Dbmaj9 Bbm11 Bbmadd9 C Dbmaj9 Bbm9 Bbmadd9 C Dbmaj7#11 Bbm9 Bbmadd9
+    { 16, { 0, -4, -7, 1, 0, -4, -7, -2, 0, -4, -7, 1, -2, -4, -7, -5 }, { 5, 5, 6, 5, 5, 4, 5, 5, 4, 5, 6, 5, 3, 5, 5, 4 },
+      { { 0, 3, 7, 10, 14 }, { 0, 4, 7, 11, 14 }, { 0, 3, 7, 10, 14, 17 }, { 0, 4, 11, 7, 18 }, { 0, 3, 7, 10, 14 }, { 0, 4, 7, 11 }, { 0, 3, 7, 10, 14 }, { 0, 5, 14, 7, 10 }, { 0, 3, 7, 14 }, { 0, 4, 7, 11, 14 }, { 0, 3, 7, 10, 14, 17 }, { 0, 4, 11, 7, 14 }, { 0, 2, 7 }, { 0, 4, 7, 11, 18 }, { 0, 3, 7, 10, 14 }, { 0, 5, 7, 10 } } },   // VEIL: Cm9 Abmaj9 Fm11 Dbmaj7#11 Cm9 Abmaj7 Fm9 Bb9sus4 Cmadd9 Abmaj9 Fm11 Dbmaj9 Bbsus2 Abmaj7#11 Fm9 G7sus4
+    { 16, { 0, 4, 3, -4, 0, 4, 3, 1, 0, -3, -7, -7, 0, -4, -2, -5 }, { 5, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 5, 5, 5 },
+      { { 0, 4, 7, 11, 14 }, { 0, 3, 7, 10 }, { 0, 4, 7, 11 }, { 0, 4, 11, 7, 14 }, { 0, 4, 7, 11, 14 }, { 0, 3, 7, 10, 14 }, { 0, 4, 7, 11, 14 }, { 0, 4, 18, 7, 11 }, { 0, 4, 7, 11, 14 }, { 0, 3, 10, 7, 14 }, { 0, 4, 14, 7, 11 }, { 0, 3, 14, 7, 10 }, { 0, 4, 7, 11 }, { 0, 4, 11, 7, 18 }, { 0, 4, 9, 7, 14 }, { 0, 5, 7, 10, 14 } } },   // LIFT: Cmaj9 Em7 Ebmaj7 Abmaj9 Cmaj9 Em9 Ebmaj9 Dbmaj7#11 Cmaj9 Am9 Fmaj9 Fm9 Cmaj7 Abmaj7#11 Bb6/9 G9sus4
+    { 16, { 0, -2, -4, -5, 0, -2, -4, -5, 0, -2, -4, -5, 0, -7, -4, -5 }, { 5, 5, 5, 4, 4, 4, 5, 4, 6, 5, 4, 4, 5, 5, 5, 4 },
+      { { 0, 3, 7, 10, 14 }, { 0, 4, 9, 7, 14 }, { 0, 4, 11, 7, 18 }, { 0, 5, 7, 10 }, { 0, 3, 7, 14 }, { 0, 4, 9, 7 }, { 0, 4, 11, 7, 14 }, { 0, 4, 7, 10 }, { 0, 3, 7, 10, 14, 17 }, { 0, 4, 9, 7, 14 }, { 0, 4, 11, 7 }, { 0, 5, 7, 10 }, { 0, 3, 7, 10, 14 }, { 0, 3, 14, 7, 10 }, { 0, 4, 11, 7, 18 }, { 0, 4, 7, 10 } } },   // ANDA: Am9 G6/9 Fmaj7#11 E7sus4 Amadd9 G6 Fmaj9 E7 Am11 G6/9 Fmaj7 E7sus4 Am9 Dm9 Fmaj7#11 E7
+    { 16, { 0, -4, 3, -2, 0, -4, 3, -2, -5, -4, 0, -2, -7, -4, 3, -5 }, { 5, 5, 4, 4, 6, 5, 5, 5, 4, 5, 5, 4, 5, 5, 5, 4 },
+      { { 0, 3, 7, 10, 14 }, { 0, 4, 11, 7, 18 }, { 0, 4, 7, 11 }, { 0, 4, 9, 7 }, { 0, 3, 7, 10, 14, 17 }, { 0, 4, 11, 7, 14 }, { 0, 4, 7, 11, 14 }, { 0, 4, 9, 7, 14 }, { 0, 3, 7, 10 }, { 0, 4, 11, 7, 18 }, { 0, 3, 7, 10, 14 }, { 0, 4, 9, 7 }, { 0, 3, 14, 7, 10 }, { 0, 4, 11, 7, 14 }, { 0, 4, 7, 9, 14 }, { 0, 5, 7, 10 } } },   // HAZE: Am9 Fmaj7#11 Cmaj7 G6 Am11 Fmaj9 Cmaj9 G6/9 Em7 Fmaj7#11 Am9 G6 Dm9 Fmaj9 C6/9 E7sus4
+    { 16, { 0, -7, -2, -5, 0, -7, -4, -5, 0, 2, 3, -7, 0, -2, -4, -5 }, { 5, 5, 5, 4, 6, 5, 5, 5, 5, 4, 5, 5, 5, 5, 5, 4 },
+      { { 0, 3, 14, 7, 10 }, { 0, 4, 21, 10, 14 }, { 0, 4, 7, 11, 14 }, { 0, 3, 7, 10 }, { 0, 3, 14, 7, 10, 17 }, { 0, 4, 21, 10, 14 }, { 0, 4, 18, 7, 11 }, { 0, 3, 7, 10, 14 }, { 0, 3, 14, 7, 10 }, { 0, 3, 7, 10 }, { 0, 4, 11, 7, 18 }, { 0, 4, 21, 10, 14 }, { 0, 3, 14, 7, 10 }, { 0, 4, 7, 11, 14 }, { 0, 4, 18, 7, 11 }, { 0, 5, 7, 10 } } },   // DORN: Dm9 G13 Cmaj9 Am7 Dm11 G13 Bbmaj7#11 Am9 Dm9 Em7 Fmaj7#11 G13 Dm9 Cmaj9 Bbmaj7#11 A7sus4
+    { 16, { 0, 0, 0, 0, -4, -7, 1, -5, 0, 0, 0, 0, -4, 3, -7, -5 }, { 4, 4, 4, 4, 4, 5, 5, 4, 5, 4, 4, 4, 5, 4, 5, 4 },
+      { { 0, 3, 7, 14 }, { 0, 3, 7, 11 }, { 0, 3, 7, 10 }, { 0, 3, 7, 9 }, { 0, 4, 11, 7 }, { 0, 3, 14, 7, 10 }, { 0, 4, 18, 7, 11 }, { 0, 5, 7, 10 }, { 0, 3, 7, 10, 14 }, { 0, 3, 7, 11 }, { 0, 3, 7, 10 }, { 0, 3, 7, 9 }, { 0, 4, 11, 7, 14 }, { 0, 4, 7, 11 }, { 0, 3, 14, 7, 10 }, { 0, 4, 7, 10 } } },   // NOIR: Cmadd9 Cm(maj7) Cm7 Cm6 Abmaj7 Fm9 Dbmaj7#11 G7sus4 Cm9 Cm(maj7) Cm7 Cm6 Abmaj9 Ebmaj7 Fm9 G7
+    { 16, { 0, 2, 4, 5, 7, 9, 10, 12, 2, 4, 5, 7, 9, 10, 7, 12 }, { 5, 5, 4, 5, 5, 6, 5, 3, 5, 4, 5, 5, 6, 5, 5, 3 },
+      { { 0, 4, 14, 7, 11 }, { 0, 3, 7, 10, 14 }, { 0, 3, 10, 7 }, { 0, 4, 9, 7, 14 }, { 0, 4, 7, 9, 14 }, { 0, 3, 17, 7, 10, 14 }, { 0, 4, 7, 11, 18 }, { 0, 2, 7 }, { 0, 3, 7, 10, 14 }, { 0, 3, 10, 7 }, { 0, 4, 9, 7, 14 }, { 0, 4, 7, 9, 14 }, { 0, 3, 17, 7, 10, 14 }, { 0, 4, 7, 11, 18 }, { 0, 5, 7, 10, 14 }, { 0, 2, 7 } } },   // STAIR: Cmaj9 Dm9 Em7 F6/9 G6/9 Am11 Bbmaj7#11 Csus2 Dm9 Em7 F6/9 G6/9 Am11 Bbmaj7#11 G9sus4 Csus2
+};
 // MODE: KEY (the quantiser's scale; aeolian without one), then HALO's own on TUNE's key (bit k = k semitones up):
 // AEOL DOR PHRY LYD MIXO ION HARM (harmonic minor) MPNT (minor pentatonic) WHOL HIRA (hirajoshi) OCTA (octatonic)
 const u32 MODE_MASK[HALO_MODES] = { 1453u, 1453u, 1709u, 1451u, 2773u, 1717u, 2741u, 2477u, 1193u, 1365u, 397u, 2925u };
@@ -151,11 +182,16 @@ int Engine::haloChord (Voice& v, const float* P, float tuneRaw, u32 qm, float* n
         const float dist = absf ((float) nn - tuneRaw);
         if (dist < bd - 1e-4f) { bd = dist; best = nn; }
     }
+    // v94: a written progression: its key is TUNE + NOTE itself (its chords are out of any one scale)
+    const bool written = pKind == 3;
+    const int wSt = written ? h.progStep % WPROGS[h.progW].len : 0;
+    if (written) best = n0;
     const int oct = floorDiv (best, 12), pcb = best - 12 * oct;
     int deg = 0; while (deg < L && pcs[deg] != pcb) ++deg;
     if (deg >= L) deg = 0;
     const int shape = idxOf (P[P_A], HALO_SHAPES), m = SHAPE_N[shape], harm = idxOf (P[P_HARM], NUM_HARM);
     key[0] = best; key[1] = shape; key[2] = (int) mask; key[3] = pDeg; key[4] = pSemi; key[5] = harm; key[6] = pKind * 256 + pTint + 64;
+    if (written) { key[2] = 0; key[3] = wSt; key[4] = 100 + h.progW; }
     if (cmp)
     {
         bool same = true;
@@ -168,7 +204,21 @@ int Engine::haloChord (Voice& v, const float* P, float tuneRaw, u32 qm, float* n
     const int s0 = deg + scaleSt (pDeg);
     h.root = stepNote (s0);
     int out[HALO_MAXN + 2], stp[HALO_MAXN + 2], cnt = 0;
-    for (int k = 0; k < m; ++k)
+    if (written)
+    {
+        // the chord as written, its first CHRD notes (the root, the third, the held note, then the rest)
+        const WProg& wp = WPROGS[h.progW];
+        h.root = best + wp.root[wSt];
+        const int take = mini (mini ((int) wp.n[wSt], m), HALO_MAXN);
+        for (int k = 0; k < take; ++k)
+        {
+            const int note = h.root + wp.iv[wSt][k];
+            bool dup = false;
+            for (int j = 0; j < cnt; ++j) if (out[j] == note) dup = true;
+            if (! dup) { out[cnt] = note; stp[cnt] = 0; ++cnt; }
+        }
+    }
+    for (int k = 0; k < (written ? 0 : m); ++k)
     {
         const int s = s0 + scaleSt (SHAPE[shape][k]);
         const int note = stepNote (s);
@@ -179,7 +229,19 @@ int Engine::haloChord (Voice& v, const float* P, float tuneRaw, u32 qm, float* n
     const bool tint = pKind == 2, pedal = pKind == 1;
     auto drop = [&] (int k) { for (int j = k; j < cnt - 1; ++j) { out[j] = out[j + 1]; stp[j] = stp[j + 1]; } --cnt; };
     auto pcDup = [&] (int k, int note) { for (int j = 0; j < cnt; ++j) if (j != k && (((out[j] - note) % 12) + 12) % 12 == 0) return true; return false; };
-    if (harm >= HARM_PURE && ! tint)
+    if (harm >= HARM_PURE && written)
+    {
+        // (written: as it is, but the low register opened out, as below)
+        for (int k = 1; k < cnt; ++k)
+            if (out[k] < 4 && out[k] - out[0] < 7)
+            {
+                const int up = out[k] + 12;
+                bool dup = false;
+                for (int j = 0; j < cnt; ++j) if (out[j] == up) dup = true;
+                if (dup) { drop (k); --k; } else out[k] = up;
+            }
+    }
+    if (harm >= HARM_PURE && ! tint && ! written)
     {
         // a note that clashes moves a step up (or down when that note is in the chord already), or goes
         auto move = [&] (int k)
@@ -345,11 +407,36 @@ void Engine::haloAssign (Voice& v, const float* P, const float* notes, int m, bo
             }
             if (bs < 0) continue;
             HaloSlot& sl = h.s[bs];
-            sl.target = notes[k]; sl.tone = k;
+            sl.target = notes[k]; sl.tone = k; sl.fanT = 0.0f;
             used[bs] = true; done[k] = true;
         }
     // what was already letting go (an older chord) now goes fast: the last chord fades over the new one, never more
     for (int s = 0; s < HALO_SLOTS; ++s) if (! used[s] && h.s[s].stage == 3) h.s[s].fast = 1;
+    // v94: FAN (S3): the notes that swell in start on one note and glide out to theirs over its time (30 ms .. 4 s):
+    // a note the chord shares with the last (its pitch class, in any octave), the nearest its middle; none (or the
+    // first chord), its root's
+    const bool fan = P[P_S3] > 0.002f;
+    float seed = 0.0f;
+    const float fanT = 0.03f * powf_ (133.0f, P[P_S3]);
+    if (fan && m > 0)
+    {
+        float mid = 0.0f; for (int k = 0; k < m; ++k) mid += notes[k]; mid /= (float) m;
+        u32 prev = 0;
+        for (int k = 0; k < h.n; ++k) prev |= 1u << ((((int) floorf_ (h.chord[k] + 0.5f)) % 12 + 12) % 12);
+        int bk = -1;
+        for (int k = 0; k < m; ++k)
+        {
+            const int pc = (((int) floorf_ (notes[k] + 0.5f)) % 12 + 12) % 12;
+            if (((prev >> pc) & 1u) && (bk < 0 || absf (notes[k] - mid) < absf (notes[bk] - mid))) bk = k;
+        }
+        if (bk < 0)
+        {
+            const int rpc = ((h.root % 12) + 12) % 12;
+            for (int k = 0; k < m; ++k)
+                if (((((int) floorf_ (notes[k] + 0.5f)) % 12) + 12) % 12 == rpc && (bk < 0 || absf (notes[k] - mid) < absf (notes[bk] - mid))) bk = k;
+        }
+        seed = notes[bk < 0 ? 0 : bk];
+    }
     // 3. the new notes: a free slot, or the quietest one letting go
     const float spr = P[P_C], inv = P[P_HINV];
     for (int k = 0; k < m; ++k)
@@ -364,7 +451,8 @@ void Engine::haloAssign (Voice& v, const float* P, const float* notes, int m, bo
         const bool quiet = sl.stage == 0 || sl.g < 1e-4f;
         sl.card = takeCard (h);
         sl.stage = 1; sl.fast = 0; sl.x = quiet ? 0.0f : swellX (sl.g); if (quiet) sl.g = 0.0f;
-        sl.pitch = sl.target = notes[k]; sl.tone = k;
+        sl.pitch = sl.target = notes[k]; sl.tone = k; sl.fanT = 0.0f;
+        if (fan && absf (seed - notes[k]) > 0.01f) { sl.pitch = seed; sl.fanT = fanT; }
         sl.oct = placeOct (k, m, spr, inv);
         sl.oBase = (int) floorf_ (sl.oct + 1e-5f);
         if (quiet)
@@ -409,7 +497,7 @@ void Engine::haloProg (Voice& v, const float* P)
     HaloState& h = v.hs;
     Track& t = tr[v.ti];
     const int pr = idxOf (P[P_B], HALO_PROGS);
-    h.progKind = 0; h.tint = 0;
+    h.progKind = 0; h.tint = 0; h.progW = 0; h.progStep = 0;
     if (pr == PROG_WALK)
     {
         // a random walk on the degrees, mostly small steps, never far from home
@@ -430,7 +518,8 @@ void Engine::haloProg (Voice& v, const float* P)
         const Prog& g = PROGS[pr];
         const int i = t.hProg % g.len;
         h.progKind = g.kind;
-        if (g.kind == 2) { h.progDeg = 0; h.progSemi = 0; h.tint = g.deg[i]; }
+        if (g.kind == 3) { h.progDeg = 0; h.progSemi = 0; h.progW = g.deg[0]; h.progStep = i; }
+        else if (g.kind == 2) { h.progDeg = 0; h.progSemi = 0; h.tint = g.deg[i]; }
         else { h.progDeg = g.deg[i] > 3 ? g.deg[i] - 7 : g.deg[i]; h.progSemi = g.semi[i]; }
     }
     t.hProg++;
@@ -441,7 +530,7 @@ void Engine::haloTrigger (Voice& v, const float* P)
     HaloState& h = v.hs;
     if (h.fresh)
     {
-        for (int s = 0; s < HALO_SLOTS; ++s) { h.s[s].stage = 0; h.s[s].g = 0.0f; h.s[s].x = 0.0f; h.s[s].fast = 0; h.s[s].subA = h.s[s].subU = 0.0f; h.s[s].subLow = 0; }
+        for (int s = 0; s < HALO_SLOTS; ++s) { h.s[s].stage = 0; h.s[s].g = 0.0f; h.s[s].x = 0.0f; h.s[s].fast = 0; h.s[s].subA = h.s[s].subU = 0.0f; h.s[s].subLow = 0; h.s[s].fanT = 0.0f; }
         h.n = 0; for (int k = 0; k < HALO_KEY; ++k) h.key[k] = -99999;
         h.wowPh = v.rng.uni(); h.wrA = h.wrB = 0.0f; h.wrPos = 0.0f; h.norm = 0.0f; h.warmG = 1.0f;
         h.at1 = h.at2 = h.al1 = h.al2 = 0.0f; h.arng.seed (0xCA4D5u + 7919u * (u32) v.ti);
@@ -572,8 +661,10 @@ void Engine::haloRender (Voice& v, const float* P, float tuneRaw, u32 qm, int n,
             wNS = 1.0f / sqrtf_ ((1.0f - wfS) * (1.0f - wfS) + wfS * wfS + 2.0f * SHAPE_RHO[wiS] * wfS * (1.0f - wfS));
         }
         // pitch: the glide, the slot's own drift, the wobble
-        sl.pitch += (sl.target - sl.pitch) * gk;
-        if (absf (sl.target - sl.pitch) < 1e-4f) sl.pitch = sl.target;
+        // (v94: a note fanning out from the chord's first note glides on FAN's time)
+        const float gkS = sl.fanT > 0.0f ? 1.0f - expf_ (-fn * 4.6f / (sl.fanT * sr)) : gk;
+        sl.pitch += (sl.target - sl.pitch) * gkS;
+        if (absf (sl.target - sl.pitch) < 1e-4f) { sl.pitch = sl.target; sl.fanT = 0.0f; }
         sl.driftLeft -= n;
         if (sl.driftLeft <= 0) { sl.driftT = v.rng.bi() * drf * 12.0f; sl.driftLeft = (int) ((2.0f + 3.0f * v.rng.uni()) * sr); }
         sl.drift += (sl.driftT - sl.drift) * dk;

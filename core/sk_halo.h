@@ -7,7 +7,11 @@
 //           always in key; PROG walks a progression (27, each trig a chord: in the scale — the ambient ones, then the
 //           classical ones (a canon, the pop axis, cadences, a folia...) —, chromatic slips and mediants for the
 //           outside ones, a pedal (the tonic held under the chords), the tintinnabuli (the tonic's chord, a melody
-//           walking the scale over it and the chord's note just under the melody), or a random walk). HARM: FREE (the
+//           walking the scale over it and the chord's note just under the melody), or a random walk; v94: eight
+//           written ones, 16 chords each, chord by chord over the key of their first (TUNE + NOTE), out of any one
+//           scale (a Neapolitan, a minor iv, borrowed chords), one note held through all of them, their colours
+//           changing from one round to the next; CHRD is then how much of each chord: its root, its third and the
+//           held note first, then the rest). HARM: FREE (the
 //           chord as stacked), PURE (no extension a semitone or a minor ninth above another note, no diminished or
 //           augmented fifth — the note moves a step —, the low register opened out, and a note of the last chord
 //           that clashes with the new one let go fast), LEAD (PURE, and the upper voices take the octave nearest the
@@ -17,7 +21,10 @@
 //           others open out over four, each crossing an octave in a fade (two copies an octave apart), never a
 //           glide; INV turns the chord over (inversions, continuous). Both move live under a held chord.
 //  CHANGES  a new chord keeps the notes it shares with the last; GLID makes the others glide to the nearest notes
-//           of the next chord (voice leading), at 0 they fade out (DEC) while the new ones swell in (SWEL).
+//           of the next chord (voice leading), at 0 they fade out (DEC) while the new ones swell in (SWEL). v94: FAN
+//           (S3), one note opening into the chord: the notes that swell in start on one note (the one the chord
+//           shares with the last, the nearest the chord's middle; none, or the first chord: its root) and glide out
+//           to theirs over FAN's time.
 //  VOICE    two detuned oscillators per note, WAVE morphing SINE > SOFT > SAW > PULSE > GLASS (FM 1:2) > METAL
 //           (FM 1:3.53); DRFT detunes them, makes each note drift on its own and the whole chord wow like a tape;
 //           BLOOM adds the octave, twelfth and double octave of each note, breathing; AIR a breath of noise tuned
@@ -38,7 +45,7 @@
 namespace sk {
 
 // (18 slots: the chord, the last one letting go, and what is older fading out fast)
-enum { HALO_SLOTS = 18, HALO_MAXN = 6, HALO_SHAPES = 12, HALO_PROGS = 28, HALO_MODES = 12, HALO_SIDES = 4, HALO_INFO = 12 + 3 * HALO_SLOTS,
+enum { HALO_SLOTS = 18, HALO_MAXN = 6, HALO_SHAPES = 12, HALO_PROGS = 36, HALO_WPROGS = 8, HALO_WLEN = 16, HALO_MODES = 12, HALO_SIDES = 4, HALO_INFO = 12 + 3 * HALO_SLOTS,
        HALO_CARDS = 8 };
 // HARM: FREE, PURE, LEAD; HALO_KEY: what built a chord (a change re-voices it)
 enum { HARM_FREE = 0, HARM_PURE, HARM_LEAD, NUM_HARM, HALO_KEY = 7 };
@@ -50,6 +57,7 @@ struct HaloSlot
     float x;              // the swell's progress (0..1)
     float g;              // the slot's gain
     float pitch, target;  // semitones from C3 (close voicing), and where it glides
+    float fanT;           // v94: FAN: its own glide out from the chord's first note (its time, s; 0: GLID's)
     int   tone;           // its place in the chord (0 = the root): what SPRD and INV do with it
     float oct;            // octave shift (SPRD + INV), smoothed
     int   oBase;          // the octave of the lower copy (crossing one hands the copies' phases over)
@@ -76,7 +84,8 @@ struct HaloState
     float chord[HALO_MAXN];
     int   key[HALO_KEY];  // what built the chord (root, shape, scale, progression degree and shift, HARM, kind and melody)
     int   progDeg, progSemi;
-    int   progKind, tint;   // the progression's kind (0 degrees, 1 a pedal, 2 tintinnabuli) and the melody's degree (2)
+    int   progKind, tint;   // the progression's kind (0 degrees, 1 a pedal, 2 tintinnabuli, 3 written) and the melody's degree (2)
+    int   progW, progStep;  // v94: a written progression: which, and its chord
     int   root;           // the chord's root (semitones from C3): what a chord track playing along with this one takes
     int   held;           // the chord is held (it lets go at the end of the hold, a stop or a mute)
     float holdLeft;       // samples (-1: until the next trig)

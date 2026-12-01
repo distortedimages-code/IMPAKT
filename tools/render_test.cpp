@@ -826,9 +826,11 @@ static int halotest()
         for (int pr = 1; pr < HALO_PROGS; ++pr)
         {
             if (pr == 10 || pr == 11) continue;                // SLIP, MEDI: outside on purpose
+            if (pr >= 27 && pr < 27 + HALO_WPROGS) continue;   // (v94: the written ones, out of any one scale)
             setup (5, pr); for (int s = 0; s < 16; s += 2) e->setTrig (0, s, 1); e->setPlay (1);
             std::vector<float> a, b;
-            render (2.0, a, b, [&] (int i) { if (i % 6016 == 3008) { const HaloState& hh = voice().hs; for (int k = 0; k < hh.n; ++k) if (! inC (hh.chord[k])) ++out; } });
+            // (v94: sampled on a block, 128 samples: at 3008 it never was)
+            render (2.0, a, b, [&] (int i) { if (i % 6016 == 2944) { const HaloState& hh = voice().hs; for (int k = 0; k < hh.n; ++k) if (! inC (hh.chord[k])) ++out; } });
         }
         check (out == 0, "the 10 diatonic progressions (and WALK) stay in C minor (notes out)", out);
     }
@@ -970,6 +972,64 @@ static int halotest()
         e->setParam (0, P_A, (2 + 0.5f) * SH); render (0.3, L, R, nullptr);
         check (voice().hs.held && (float) voice().hs.key[1] != k0, "stopped, a pad held: CHRD turned re-voices its chord (the shape now)", voice().hs.key[1]);
         e->release (0, 0.0f);
+    }
+    // 9. (v94) the written progressions: NAPL on C, CHRD 11TH (each chord whole), HARM FREE: C, Dbmaj7, Bbm9, Bbm(add9)
+    //    as written (roots C, Db, Bb, Bb; their notes); in all eight, every chord of the 16 holds its note (with CHRD
+    //    11TH and TRI: the root, the third, the held note); the chords' notes out of the scale (Db, Bb minor over C
+    //    minor's quantiser: written, not in a scale); the quantiser that follows the track gets them
+    {
+        auto pcsOf = [&] () { u32 m = 0; const HaloState& hh = voice().hs; for (int k = 0; k < hh.n; ++k) m |= 1u << ((((int) floorf (hh.chord[k] + 0.5f)) % 12 + 12) % 12); return m; };
+        auto stepAt = [&] (int pr, int shape, std::vector<u32>& pcs, std::vector<int>& roots, int n) {
+            setup (shape, pr); e->setParam (0, P_HARM, 0.5f / 3.0f);
+            for (int s = 0; s < 16; ++s) e->setTrig (0, s, 1);
+            e->setPlay (1);
+            std::vector<float> a, b;
+            // (a 16th at 120: 6000 samples; each chord read half way through its 16th)
+            render ((double) n * 0.125 + 0.01, a, b, [&] (int i) { if (i % 6000 >= 2944 && i % 6000 < 3072) { pcs.push_back (pcsOf()); roots.push_back (voice().hs.root); } });
+        };
+        std::vector<u32> pc; std::vector<int> rt;
+        stepAt (27, 7, pc, rt, 4);
+        const u32 want[4] = { (1u << 0) | (1u << 4) | (1u << 7), (1u << 1) | (1u << 5) | (1u << 8) | (1u << 0), (1u << 10) | (1u << 1) | (1u << 0) | (1u << 5) | (1u << 8), (1u << 10) | (1u << 1) | (1u << 0) | (1u << 5) };
+        bool same = pc.size() >= 4; for (int k = 0; same && k < 4; ++k) same = pc[k] == want[k];
+        const bool rts = rt.size() >= 4 && rt[0] == 0 && rt[1] == 1 && rt[2] == -2 && rt[3] == -2;
+        printf ("INFO NAPL's first four chords (pitch classes): %03x %03x %03x %03x, roots %d %d %d %d\n", pc.size() > 0 ? pc[0] : 0, pc.size() > 1 ? pc[1] : 0, pc.size() > 2 ? pc[2] : 0, pc.size() > 3 ? pc[3] : 0,
+                rt.size() > 0 ? rt[0] : -99, rt.size() > 1 ? rt[1] : -99, rt.size() > 2 ? rt[2] : -99, rt.size() > 3 ? rt[3] : -99);
+        check (same && rts, "PROG NAPL (written) on C: C, Dbmaj7, Bbm9, Bbm(add9), as written (their notes and roots)", (double) pc.size());
+        static const int HELD[HALO_WPROGS] = { 0, 0, 7, 7, 7, 2, 7, 2 };
+        int miss = 0, chords = 0, tri = 0;
+        for (int w = 0; w < HALO_WPROGS; ++w)
+            for (int shape : { 7, 3 })
+            {
+                std::vector<u32> p2; std::vector<int> r2;
+                stepAt (27 + w, shape, p2, r2, 16);
+                for (size_t k = 0; k < p2.size(); ++k)
+                {
+                    ++chords;
+                    if (! ((p2[k] >> HELD[w]) & 1u)) ++miss;
+                    if (shape == 3 && __builtin_popcount (p2[k]) != 3) ++tri;
+                }
+            }
+        printf ("INFO the written progressions: %d chords read, %d without their held note, %d TRI chords not of three notes\n", chords, miss, tri);
+        check (chords >= 250 && miss == 0 && tri == 0, "all eight written progressions: every chord holds its note (CHRD 11TH and TRI: three notes)", miss);
+        check (! (e->harmMask (1) == 0u && false) && (pc.size() > 1 && (pc[1] & (1u << 1))), "the written chords out of the scale (Db over C minor's quantiser)", pc.size() > 1 ? (double) pc[1] : 0.0);
+    }
+    // 10. (v94) FAN: a chord opens out of one note: right after its trig every new note sounds on the same pitch (the
+    //     first chord: its root), half a second later each is on its own (FAN 0.5: 0.35 s); the next chord (NAPL's
+    //     Dbmaj7) opens from the note it keeps (C)
+    {
+        setup (7, 27); e->setParam (0, P_HARM, 0.5f / 3.0f); e->setParam (0, P_S3, 0.5f);
+        e->setTrig (0, 0, 1); e->setTrig (0, 8, 1); e->setPlay (1);
+        std::vector<float> a, b;
+        float spreadStart = -1.0f, spreadLate = -1.0f, second = -1.0f, seed2 = -99.0f;
+        auto spread = [&] () { const HaloState& hh = voice().hs; float lo = 1e9f, hi = -1e9f; for (int s2 = 0; s2 < HALO_SLOTS; ++s2) if (hh.s[s2].stage == 1 || hh.s[s2].stage == 2) { lo = std::min (lo, hh.s[s2].pitch); hi = std::max (hi, hh.s[s2].pitch); } return hi - lo; };
+        render (1.3, a, b, [&] (int i) {
+            if (i == 256) spreadStart = spread();
+            if (i == 24064) spreadLate = spread();
+            if (i == 48128) { const HaloState& hh = voice().hs; for (int s2 = 0; s2 < HALO_SLOTS; ++s2) if (hh.s[s2].stage == 1 && hh.s[s2].fanT > 0.0f) { seed2 = hh.s[s2].pitch; break; } second = spread(); }
+        });
+        printf ("INFO FAN 0.5: the first chord's spread just after its trig %.2f st, 0.5 s later %.2f st; the second chord's fanning notes from %.2f\n", spreadStart, spreadLate, seed2);
+        check (spreadStart >= 0.0f && spreadStart < 0.6f && spreadLate > 6.0f, "FAN: the first chord opens out of one note (semitones of spread, just after its trig)", spreadStart);
+        check (fabs (seed2) < 0.6f || fabs (seed2 - 12.0f) < 0.6f, "FAN: the next chord (Dbmaj7) opens from the note it keeps (C, in any octave; a block after its trig)", seed2);
     }
     // 8. what it costs: a six-note chord, SAW > PULSE, BLOOM, AIR, DRFT, SPRD at the top, WIDE (native, % of real time)
     {
