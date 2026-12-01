@@ -887,6 +887,10 @@ canvas { min-width: 0; min-height: 0; }
 .optw > .kpanel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: min(620px, calc(100vw - 42px)); box-sizing: border-box;
   margin: 5px 5px 0; box-shadow: 0 0 0 5px var(--bezel), 0 16px 32px rgba(0,0,0,.4); }
 .rnd .btn { min-height: 34px; }
+/* v93: the red keys (WTF?!, POW!) together: where the row is short they go under the random tools, side by side */
+.grp.rnd { flex-wrap: wrap; row-gap: 8px; }
+.reds { display: flex; align-items: stretch; gap: 0; }
+@media (max-width: 600px) { .reds { flex: 1 1 100%; } .reds .live { flex: 1 1 auto; margin-left: 0; } .reds .powk { flex: 0 0 auto; } }
 /* LIVE: the temporary random, a small encoder at the end of the random tools (its arc lights red while it plays) */
 /* LIVE in a red rounded key, everything on it knocked out in white (it stands out from the random tools) */
 .live { display: flex; align-items: center; gap: 5px; margin-left: 8px; cursor: ns-resize; touch-action: none; border-radius: 9px; padding: 3px 10px 3px 4px;
@@ -908,6 +912,30 @@ canvas { min-width: 0; min-height: 0; }
 .live.open .lvl small, .live.open .lvl b { color: var(--led-r); opacity: 1; }
 /* its settings, in place of the looper and the scale: one LCD, the mode, then the mode's own */
 .seqrow.wtf > .loopbar, .seqrow.wtf > .qz { display: none; }
+/* v93 POW!: a red key beside WTF?!, its settings key a small caret on it; lit while a run plays, filling to the landing */
+.powk { display: flex; align-items: stretch; margin-left: 6px; border-radius: 9px; background: var(--led-r); overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.18), 0 1px 2px rgba(16,18,18,.3); }
+.pow { position: relative; border: 0; margin: 0; background: none; color: #fff; padding: 0 10px 0 12px; min-height: 42px; cursor: pointer; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; --pf: 0; }
+.pow::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(var(--pf) * 100%); background: rgba(255,255,255,.28); pointer-events: none; }
+.pow b { position: relative; font-family: var(--f-px); font-weight: 400; font-size: 15px; line-height: 1; letter-spacing: .02em; white-space: nowrap; }
+.pow.down { background: rgba(0,0,0,.14); }
+.pow.on b { text-shadow: 0 0 8px rgba(255,255,255,.9); }
+.powk:has(.pow.on) { box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.18), 0 0 0 3px rgba(233,71,43,.28), 0 0 14px rgba(233,71,43,.55); }
+.pow.no { animation: pow-no .3s; }
+@keyframes pow-no { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .pow.no { animation: none; opacity: .6; } }
+.pow:focus-visible, .powset:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.powset { border: 0; margin: 0; width: 24px; padding: 0; background: none; color: #fff; cursor: pointer; border-left: 1px solid rgba(255,255,255,.3); display: grid; place-items: center; }
+.powset svg { width: 10px; height: 10px; display: block; }
+.powset path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.powk.open .powset { background: #fff; color: var(--led-r); }
+.seqrow.pow > .loopbar, .seqrow.pow > .qz { display: none; }
+.powg { display: flex; align-items: center; gap: 6px; }
+.powbar #prate .qf, .powbar #pland .qf { padding: 0 5px; }
+.powbar #prnge .qf { min-width: 24px; padding: 0 3px; }
+.pwave rect { fill: var(--lcd-ink); }
+.pwave rect.l { fill: var(--led-r); }
 .wtfbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; margin: 4px; padding: 7px 10px; border-radius: 4px; box-shadow: 0 0 0 4px var(--bezel); }
 .whd { width: 64px; flex: none; }
 .wname { font-family: var(--f-px); font-size: 16px; line-height: 1; color: var(--lcd-ink); white-space: nowrap; }
@@ -1571,6 +1599,18 @@ canvas { min-width: 0; min-height: 0; }
           </div>
           <button class="lb wclose" id="wclose" aria-label="Back to the looper and the scale">×</button>
         </div>
+        <div class="wtfbar powbar lcdw" id="powbar" role="group" aria-label="POW! settings" hidden>
+          <div class="whd"><b class="wname">POW!</b></div>
+          <div class="wopt">
+            <div class="powg"><span class="wl0">STYL</span><div class="wseg" id="pstyl" role="radiogroup" aria-label="Ornament: ARP a broken triad, RUN the scale, TURN two up and one back, TRIL a trill, OCT an octave under in turn"></div></div>
+            <div class="powg"><span class="wl0">RATE</span><div class="wseg" id="prate" role="radiogroup" aria-label="The notes' rate"></div></div>
+            <div class="powg"><span class="wl0">OCT</span><div class="wseg" id="prnge" role="radiogroup" aria-label="Range, octaves"></div></div>
+            <div class="powg"><span class="wl0">LAND</span><div class="wseg" id="pland" role="radiogroup" aria-label="Where it lands"></div></div>
+            <div class="wrd" id="pverb" tabindex="0" role="slider" aria-label="Reverb swell" title="The reverb it swells into, held a bar after it lands. Drag up or down, double-tap for 60%"><b id="pverbv">60%</b><small>VERB</small></div>
+            <svg class="wloop pwave" id="pwave" aria-label="The run's shape over a bar at this rate" role="img" preserveAspectRatio="none"></svg>
+          </div>
+          <button class="lb wclose" id="powx" aria-label="Back to the looper and the scale">×</button>
+        </div>
       </div>
       <div class="lockbar" id="lockbar"></div>
       <div class="steps" id="steps" aria-label="Sequence: 16 steps a page"></div>
@@ -1580,7 +1620,7 @@ canvas { min-width: 0; min-height: 0; }
         <div class="lenbar lcdw" id="lenbar" tabindex="0" role="slider" aria-label="Track length" aria-valuemin="1" aria-valuemax="64" title="Track length: touch or drag along the cells of the page shown"><small>LEN</small><span class="cells" id="lencells"></span><b id="lenv">16</b></div>
         <div class="readout spd" id="spd" tabindex="0" role="slider" aria-label="Track speed" title="Track speed: drag up or down, double-tap for 1×"><b id="spdv">1×</b><small>SPD</small></div>
         <span class="mkeys tbk" id="mkeysB"></span>
-        <div class="grp rnd"><span class="gl">RND</span><span class="gv rdep" id="rndd" tabindex="0" role="slider" aria-label="Random depth" title="Random depth: drag up or down">50%</span><button class="btn" id="rndt">Track</button><button class="btn" id="rnda">All</button><button class="btn sq" id="rndu" aria-label="Undo random" disabled>↶</button><div class="live" id="rlive" tabindex="0" role="slider" aria-label="WTF?! amount (Enter: its settings)" aria-controls="wtfbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="WTF?!: moves the sounds of the r tracks as they play, nothing is written. Turn it; double-tap: the sounds as written. Tap its name for its modes: LIVE (a new draw on every hit), LOOMND (left: a loop of draws, right: new draws), LFO (a wave on the sounds)"><svg viewBox="4 4 56 56" aria-hidden="true"><path class="trk"/><path class="val"/><circle class="cap" cx="32" cy="32" r="16"/><line class="ind" x1="32" y1="32" x2="32" y2="20"/></svg><span class="lvl"><small>WTF?!</small><b id="rlivev">0%</b></span></div></div>
+        <div class="grp rnd"><span class="gl">RND</span><span class="gv rdep" id="rndd" tabindex="0" role="slider" aria-label="Random depth" title="Random depth: drag up or down">50%</span><button class="btn" id="rndt">Track</button><button class="btn" id="rnda">All</button><button class="btn sq" id="rndu" aria-label="Undo random" disabled>↶</button><div class="reds"><div class="live" id="rlive" tabindex="0" role="slider" aria-label="WTF?! amount (Enter: its settings)" aria-controls="wtfbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="WTF?!: moves the sounds of the r tracks as they play, nothing is written. Turn it; double-tap: the sounds as written. Tap its name for its modes: LIVE (a new draw on every hit), LOOMND (left: a loop of draws, right: new draws), LFO (a wave on the sounds)"><svg viewBox="4 4 56 56" aria-hidden="true"><path class="trk"/><path class="val"/><circle class="cap" cx="32" cy="32" r="16"/><line class="ind" x1="32" y1="32" x2="32" y2="20"/></svg><span class="lvl"><small>WTF?!</small><b id="rlivev">0%</b></span></div><div class="powk" id="powk"><button class="pow" id="pow" type="button" title="POW!: the track shown plays a run that climbs to the next bar, always in the scale, swelling into the reverb. Pressed early: long; late: short. Key: X"><b>POW!</b></button><button class="powset" id="powset" type="button" aria-label="POW! settings" aria-expanded="false" aria-controls="powbar" title="Its settings: the ornament, the notes' rate, the range, where it lands, the reverb"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 L5 6.5 L8 3.5"/></svg></button></div></div></div>
       </div>
     </section>
   </div>

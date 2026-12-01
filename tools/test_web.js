@@ -512,6 +512,36 @@ function testWav(bpm, bars, variant) {
           && w3.m === 2 && w3.x === 40 && w3.txt === 'LFO 40' && w3.wave === 1 && w3.free && /Hz$/.test(w3.rate) && w3.trig === 1 && w3.paths === 2
           && !w4.open && w4.loop !== 'none' && w4.qz !== 'none' && w4.exp === 'false', JSON.stringify({ w0, w1, w2, w3, w4 }));
       }
+      // v93: POW!: the red key beside WTF?!; its caret opens its settings in place of the looper and the scale (TURN, 1/32,
+      // 2 octaves, the next bar, 60 %; the run's shape drawn, its landing red), its choices kept; pressed while the
+      // sequence runs, the engine plays a run on the track shown (the key lit and filling, the track's hits), then rests
+      {
+        await page.locator('#powset').click();
+        const p0 = await page.evaluate(() => { const on = id => { const b = document.querySelector('#' + id + ' .on'); return b ? b.textContent : null; };
+          return { open: !document.getElementById('powbar').hidden, loop: getComputedStyle(document.getElementById('loopbar')).display, qz: getComputedStyle(document.getElementById('qz')).display,
+            exp: document.getElementById('powset').getAttribute('aria-expanded'), styl: on('pstyl'), rate: on('prate'), oct: on('prnge'), land: on('pland'),
+            verb: document.getElementById('pverbv').textContent, bars: document.querySelectorAll('#pwave rect').length, red: document.querySelectorAll('#pwave rect.l').length }; });
+        await page.locator('#pstyl [data-i="0"]').click(); await page.locator('#pland [data-i="2"]').click();
+        const p1 = await page.evaluate(() => { const I = window.__impakt, g = I.state.g, G = I.G; return { s: Math.floor(g[G.POWS] * 5), l: Math.floor(g[G.POWL] * 3), bars: document.querySelectorAll('#pwave rect').length }; });
+        await page.locator('#pstyl [data-i="2"]').click(); await page.locator('#pland [data-i="0"]').click();
+        await page.locator('#powx').click();
+        const p2 = await page.evaluate(() => ({ open: !document.getElementById('powbar').hidden, loop: getComputedStyle(document.getElementById('loopbar')).display }));
+        const wasRun = await page.evaluate(() => window.__impakt.ui.pos.run);
+        if (!wasRun) { await page.click('#play'); await page.waitForTimeout(400); }
+        const ti = await page.evaluate(() => window.__impakt.ui.t);
+        const h0 = await page.evaluate(t => window.__impakt.ui.pos.hits[t], ti);
+        await page.locator('#pow').dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+        await page.locator('#pow').dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
+        let p3 = null;
+        for (let k = 0; k < 20 && !(p3 && p3.on); k++) { await page.waitForTimeout(50); p3 = await page.evaluate(() => { const i = window.__impakt.ui.powI; return { on: !!(i && i[0] > 0.5), t: i ? i[1] : -1, n: i ? i[3] : 0, lit: document.getElementById('pow').classList.contains('on') }; }); }
+        let p4 = null;
+        for (let k = 0; k < 60 && !(p4 && !p4.on); k++) { await page.waitForTimeout(100); p4 = await page.evaluate(t => { const i = window.__impakt.ui.powI; return { on: !!(i && i[0] > 0.5), hits: window.__impakt.ui.pos.hits[t] }; }, ti); }
+        if (!wasRun) { await page.click('#play'); await page.waitForTimeout(200); }
+        ok('POW! (v93): its caret opens its settings in place of LOOP + SCALE (TURN, 1/32, 2 OCT, 1 BAR, 60 %, the run drawn), choices kept, × back; pressed while playing: a run on the track shown, the key lit, the track\'s hits, then it rests',
+          p0.open && p0.loop === 'none' && p0.qz === 'none' && p0.exp === 'true' && p0.styl === 'TURN' && p0.rate === '1/32' && p0.oct === '2' && p0.land === '1 BAR' && p0.verb === '60%' && p0.bars === 32 && p0.red === 1
+          && p1.s === 0 && p1.l === 2 && p1.bars === 32 && !p2.open && p2.loop !== 'none'
+          && p3 && p3.on && p3.t === ti && p3.n >= 1 && p3.lit && p4 && !p4.on && p4.hits - h0 >= p3.n, JSON.stringify({ p0, p1, p2, p3, p4, h0 }));
+      }
       // v90: the modulators M1..M4. The destinations as the engine's (sk_mod_dest), a fresh track's modulators as the
       // engine's defaults; MAP: tap M1 (it stays on, the banner), drag FREQ (a route, its ring), tap FREQ (turned over),
       // tap it twice (gone), OK; a TYPE chosen starts from its own settings (RANDOM, ENV); the routes beside the screen:
@@ -2036,7 +2066,7 @@ function testWav(bpm, bars, variant) {
       await seqPage();
       // v67: DICE gone: no module, no key; a project's DICE settings (kept in their places) play nothing
       const nd = await page.evaluate(() => ({ dice: !!document.getElementById('dicemod') || !!document.querySelector('#ptabs [data-tab="dc"]'), ng: window.__impakt.state.g.length }));
-      ok('v67: no DICE (no page, no module), the project keeps its globals (190 since v89)', !nd.dice && nd.ng === 190, JSON.stringify(nd));
+      ok('v67: no DICE (no page, no module), the project keeps its globals (195 since v93)', !nd.dice && nd.ng === 195, JSON.stringify(nd));
       await page.evaluate(() => window.__impakt.selectTrack(0));
       // logos in the picker
       const logos = await page.evaluate(() => { document.getElementById('mid').click(); return document.querySelectorAll('#mpick button svg').length; });
@@ -2059,7 +2089,7 @@ function testWav(bpm, bars, variant) {
       });
       await page.reload(); await page.waitForTimeout(300);
       const mig = await page.evaluate(() => { const s = window.__impakt.state; return { v: s.v, np: s.tracks[0].p.length, m: Math.floor(s.tracks[0].p[0] * 64), d: Math.floor(s.tracks[0].p[23] * 256), ng: s.g.length, alg: Math.floor(s.g[42] * 6) }; });
-      ok('version-1 project migrated', mig.v === 26 && mig.np === 284 && mig.m === 9 && mig.d === 3 && mig.ng === 190 && mig.alg === 1, JSON.stringify(mig));
+      ok('version-1 project migrated', mig.v === 26 && mig.np === 284 && mig.m === 9 && mig.d === 3 && mig.ng === 195 && mig.alg === 1, JSON.stringify(mig));
       await page.evaluate(() => localStorage.clear());
       // a project saved by version 2 (18 machines, µLOOP morphing 4 synth sources)
       await page.evaluate(() => {
@@ -2074,7 +2104,7 @@ function testWav(bpm, bars, variant) {
       });
       await page.reload(); await page.waitForTimeout(300);
       const mig2 = await page.evaluate(() => { const s = window.__impakt.state; return { v: s.v, m0: Math.floor(s.tracks[0].p[0] * 64), m3: Math.floor(s.tracks[3].p[0] * 64), src: Math.floor(s.tracks[3].p[3] * 40), lsrc: Math.floor(s.tracks[3].steps[15].l[3] * 40), ng: s.g.length }; });
-      ok('version-2 project migrated', mig2.v === 26 && mig2.ng === 190 && mig2.m0 === 15 && mig2.m3 === 11 && mig2.src === 2 && mig2.lsrc === 3, JSON.stringify(mig2));
+      ok('version-2 project migrated', mig2.v === 26 && mig2.ng === 195 && mig2.m0 === 15 && mig2.m3 === 11 && mig2.src === 2 && mig2.lsrc === 3, JSON.stringify(mig2));
       await page.evaluate(() => localStorage.clear());
       // a project saved by version 3 that only used the spectral send: it becomes the SPECTRAL algorithm
       await page.evaluate(() => {
@@ -2089,7 +2119,7 @@ function testWav(bpm, bars, variant) {
       await page.reload(); await page.waitForTimeout(300);
       const mig3 = await page.evaluate(() => { const s = window.__impakt.state; return { v: s.v, ng: s.g.length, alg: Math.floor(s.g[42] * 6), tim: s.g[43], mode: Math.floor(s.g[44] * 4), lvl: s.g[47],
         rev3: s.tracks[3].p[20], rnd3: s.tracks[3].p[33], lk: s.tracks[6].steps[3].l, m4: Math.floor(s.tracks[4].p[0] * 64), scale: s.scale, q: s.tracks[0].q }; });
-      ok('version-3 project migrated (spectral send -> SPECTRAL algorithm)', mig3.v === 26 && mig3.ng === 190 && mig3.alg === 3 && mig3.tim === 0.7 && mig3.mode === 1 && mig3.lvl === 0.55
+      ok('version-3 project migrated (spectral send -> SPECTRAL algorithm)', mig3.v === 26 && mig3.ng === 195 && mig3.alg === 3 && mig3.tim === 0.7 && mig3.mode === 1 && mig3.lvl === 0.55
         && mig3.rev3 === 0.4 && mig3.rnd3 === 0.5 && mig3.lk[20] === 0.8 && !(33 in mig3.lk) && mig3.m4 === 15 && mig3.scale === 0 && mig3.q === 1, JSON.stringify(mig3));
       await page.evaluate(() => localStorage.clear());
       // a project saved by version 4: 24 LFO destinations -> 27 (+ RTRG, RCNT, RVEL), no DICE yet
@@ -2103,7 +2133,7 @@ function testWav(bpm, bars, variant) {
       await page.reload(); await page.waitForTimeout(300);
       const mig4 = await page.evaluate(() => { const s = window.__impakt.state, t = s.tracks[2]; return { v: s.v, ng: s.g.length, d1: Math.floor(t.p[23] * 256), d2: Math.floor(t.p[39] * 256), lk: Math.floor(t.steps[4].l[23] * 256),
         dice: s.g[61], r0: Math.floor(s.g[78] * 9), dst: Math.floor(s.g[79] * 44), stp: s.g[72], alg: Math.floor(s.g[42] * 6), dv: s.g[67] }; });
-      ok('version-4 project migrated (LFO destinations, DICE off)', mig4.v === 26 && mig4.ng === 190 && mig4.d1 === 17 && mig4.d2 === 23 && mig4.lk === 9 && mig4.dice === 0 && mig4.r0 === 0 && mig4.dst === 0 && Math.abs(mig4.stp - 0.6) < 1e-6 && mig4.alg === 5 && mig4.dv === 0.5, JSON.stringify(mig4));
+      ok('version-4 project migrated (LFO destinations, DICE off)', mig4.v === 26 && mig4.ng === 195 && mig4.d1 === 17 && mig4.d2 === 23 && mig4.lk === 9 && mig4.dice === 0 && mig4.r0 === 0 && mig4.dst === 0 && Math.abs(mig4.stp - 0.6) < 1e-6 && mig4.alg === 5 && mig4.dv === 0.5, JSON.stringify(mig4));
       await page.evaluate(() => localStorage.clear());
       // a project saved by version 5: 6 reverb algorithms (ALGO keeps its algorithm), DEJA VU at LOCK unless a lock was on
       await page.evaluate(() => {
@@ -2114,7 +2144,7 @@ function testWav(bpm, bars, variant) {
       });
       await page.reload(); await page.waitForTimeout(300);
       const mig5 = await page.evaluate(() => { const s = window.__impakt.state; return { v: s.v, ng: s.g.length, alg: Math.floor(s.g[42] * 6), dv: s.g[67], pw: s.g[99], gtim: s.g[100] }; });
-      ok('version-5 project migrated (DICE lock)', mig5.v === 26 && mig5.ng === 190 && mig5.alg === 3 && mig5.dv === 0.5 && mig5.pw === 0.5 && mig5.gtim === 0.08, JSON.stringify(mig5));
+      ok('version-5 project migrated (DICE lock)', mig5.v === 26 && mig5.ng === 195 && mig5.alg === 3 && mig5.dv === 0.5 && mig5.pw === 0.5 && mig5.gtim === 0.08, JSON.stringify(mig5));
       await page.evaluate(() => localStorage.clear());
       // version 6: GRAIN was a 7th reverb algorithm; it moves to the master chain, the reverb goes back to HALL
       for (const [alg, want] of [[6, 'grain'], [2, 'spring']]) {
@@ -2125,7 +2155,7 @@ function testWav(bpm, bars, variant) {
         }, alg);
         await page.reload(); await page.waitForTimeout(300);
         const mig6 = await page.evaluate(() => { const s = window.__impakt.state; return { v: s.v, ng: s.g.length, alg: Math.floor(s.g[42] * 6), gon: s.g[111], gmix: s.g[112], ott: s.g[127], eq: s.g[124] }; });
-        ok(`version-6 project migrated (${want})`, mig6.v === 26 && mig6.ng === 190 && mig6.ott === 0 && mig6.eq === 1
+        ok(`version-6 project migrated (${want})`, mig6.v === 26 && mig6.ng === 195 && mig6.ott === 0 && mig6.eq === 1
           && (want === 'grain' ? mig6.alg === 4 && mig6.gon === 1 && mig6.gmix === 0.35 : mig6.alg === 2 && mig6.gon === 0), JSON.stringify(mig6));
         await page.evaluate(() => localStorage.clear());
       }
@@ -2189,7 +2219,7 @@ function testWav(bpm, bars, variant) {
       await page.reload(); await page.waitForTimeout(300);
       const mig10 = await page.evaluate(() => { const s = window.__impakt.state, G = window.__impakt.G;
         return { v: s.v, ng: s.g.length, on: s.g[G.XON], rnd: s.g[G.XRND], mix: s.g[G.XMIX], msk: Math.round(s.g[G.XMSK] * 255) }; });
-      ok('version-10 project migrated (GLITCH off, RAND on the r tracks)', mig10.v === 26 && mig10.ng === 190 && mig10.on === 0 && mig10.rnd === 0 && mig10.mix === 1
+      ok('version-10 project migrated (GLITCH off, RAND on the r tracks)', mig10.v === 26 && mig10.ng === 195 && mig10.on === 0 && mig10.rnd === 0 && mig10.mix === 1
         && mig10.msk === (255 & ~(1 << 3) & ~(1 << 6)), JSON.stringify(mig10));
       // v11 -> v12: RAND (now LIVE) only played with GLITCH on; RESO 35 %, DIG, CASS
       for (const on of [0, 1]) {
@@ -2201,7 +2231,7 @@ function testWav(bpm, bars, variant) {
         await page.reload(); await page.waitForTimeout(300);
         const m11 = await page.evaluate(() => { const s = window.__impakt.state, G = window.__impakt.G;
           return { v: s.v, ng: s.g.length, rnd: s.g[G.XRND], res: s.g[G.XRES], ana: s.g[G.XANA], amd: Math.floor(s.g[G.XAMD] * 5), live: document.getElementById('rlivev').textContent }; });
-        ok(`version-11 project migrated (GLITCH ${on ? 'on: LIVE keeps' : 'off: LIVE at 0'})`, m11.v === 26 && m11.ng === 190 && m11.rnd === (on ? 0.4 : 0) && m11.res === 0.35 && m11.ana === 0 && m11.amd === 0
+        ok(`version-11 project migrated (GLITCH ${on ? 'on: LIVE keeps' : 'off: LIVE at 0'})`, m11.v === 26 && m11.ng === 195 && m11.rnd === (on ? 0.4 : 0) && m11.res === 0.35 && m11.ana === 0 && m11.amd === 0
           && m11.live === (on ? '40%' : '0%'), JSON.stringify(m11));
       }
       await page.evaluate(() => {
@@ -2566,6 +2596,19 @@ function testWav(bpm, bars, variant) {
       const sent = await pg.evaluate(() => { const G = window.__impakt.G; return [G.WTFM, G.WTFR, G.XRND].every(gi => window.__ops.some(o => o[0] === 'g' && o[1] === gi)); });
       await pg.locator('#wmodes [data-m="0"]').click(); await pg.locator('#wclose').click();
       ok('v89 plugin: WTF?! opens its row on the panel in one line (LIVE, LOOMND, LFO), its settings sent', [f0, f1, f2].every(f => f.open && f.inPanel && f.out === 0 && f.h <= 50) && sent, JSON.stringify({ f0, f1, f2, sent }));
+    }
+    // v93: POW! in the plugin: its key on the panel, its row in one line in place of LOOP + SCALE, a press sent
+    {
+      await pg.evaluate(() => { window.__impakt.setPTab('ms'); window.__impakt.renderAll(); window.__ops.length = 0; });
+      const kfit = await pg.evaluate(() => { const k = document.getElementById('powk').getBoundingClientRect(), a = document.querySelector('.app').getBoundingClientRect(); return k.width > 0 && k.right <= a.right + 0.5 && k.bottom <= a.bottom + 0.5; });
+      await pg.locator('#powset').click();
+      const pf = await pg.evaluate(() => { const b = document.getElementById('powbar').getBoundingClientRect(), a = document.querySelector('.app').getBoundingClientRect();
+        const kids = [...document.querySelectorAll('#powbar *')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect());
+        return { open: b.height > 0, h: Math.round(b.height / (a.width / 1280)), inPanel: b.left >= a.left && b.right <= a.right + 0.5 && b.bottom <= a.bottom + 0.5, out: kids.filter(k => k.right > b.right + 0.5 || k.left < b.left - 0.5 || k.bottom > b.bottom + 0.5).length }; });
+      await pg.locator('#pow').dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+      const sent = await pg.evaluate(() => window.__ops.some(o => o[0] === 'pow' && o[1] === window.__impakt.ui.t));
+      await pg.locator('#powx').click();
+      ok('v93 plugin: POW! on the panel, its row in one line in place of LOOP + SCALE, a press sent', kfit && pf.open && pf.inPanel && pf.out === 0 && pf.h <= 50 && sent, JSON.stringify({ kfit, pf, sent }));
     }
     // KEY: the trig keys as a keyboard: on T1 (on the scale, C minor) 16 notes of the scale; on T3 (off the scale) a
     // piano octave; a key plays the note; with REC while running, the note goes on the playing step (trig + NOTE p-lock)

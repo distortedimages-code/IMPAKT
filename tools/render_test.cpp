@@ -4938,6 +4938,93 @@ static double offHarm (const std::vector<float>& x, int a, double f0)
 // the stair stays on the note's harmonics (the VCO runs at STEP x the note); the clock the screen shows; SYNC keeps the
 // note; a bit tap is a square; the sub an octave down; PERC played slowly is a rhythm; every wave of the ROM, with SYNC,
 // LIN FM stalling, the ladder off and one bit, stays finite
+// v93: POW!: a run on a track climbing to the next bar: pressed on beat 2 (at 120 BPM, 1/32), 24 notes to the downbeat
+// of the next bar (the landing on it), each in the scale (C major), climbing two octaves to the top; the track's own
+// trigs rest while it plays and come back after; the REV send swells to VERB and comes back; pressed late, short;
+// stopped, a bar from the press; an FX track: nothing
+static int powtest()
+{
+    int fails = 0;
+    auto check = [&] (bool ok, const char* what, double v) { printf ("%s %-92s %.4f\n", ok ? "PASS" : "FAIL", what, v); if (! ok) ++fails; };
+    Engine* e = new Engine();
+    struct Hit { double t; float note; };
+    auto setup = [&] (int mach) {
+        e->init (48000.f, 1);
+        for (int t = 1; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
+        e->setParam (0, P_MACH, machineVal (mach)); e->setParam (0, P_DEC, 0.2f); e->setParam (0, P_TUNE, 0.5f);
+        for (int s = 0; s < 16; s += 4) e->setTrig (0, s, 1);
+        e->setGlobal (G_BPM, 120.0f); e->setScale (2741u);            // C major
+    };
+    // render to sample `until`, 32 samples a block, the track's hits (when, the note)
+    std::vector<float> L (32), R (32);
+    auto runTo = [&] (double until, std::vector<Hit>& hits) {
+        while (e->sampleClock < until)
+        {
+            const int h0 = e->tr[0].hitCount;
+            e->process (L.data(), R.data(), 32, nullptr);
+            if (e->tr[0].hitCount != h0) hits.push_back ({ e->sampleClock, e->tr[0].voice[e->tr[0].cur].note });
+        }
+    };
+    const double S16 = 48000.0 * 0.125;                                   // a 16th at 120 BPM
+    {
+        setup (M_SY_RAW); e->setPlay (1);
+        std::vector<Hit> pre, run, post;
+        runTo (4.0 * S16, pre);
+        e->powStart (0);
+        const int n = e->pw.n;
+        runTo (16.0 * S16 + 64.0, run);
+        const float rev0 = e->tr[0].powRev;
+        runTo (20.0 * S16 + 64.0, post);
+        bool inScale = true, top = true; float lo = 1e9f, hi = -1e9f;
+        for (int k = 0; k < n; ++k) { const int mi = 36 + (int) lroundf (e->pw.semis[k]); inScale = inScale && ((2741u >> (((mi % 12) + 12) % 12)) & 1u); lo = std::min (lo, e->pw.semis[k]); hi = std::max (hi, e->pw.semis[k]); }
+        top = e->pw.semis[n - 1] == hi && fabs (hi - 12.0f) < 0.01f && fabs (lo + 12.0f) < 0.01f;
+        printf ("INFO POW from beat 2: %d notes, %d hits while it plays, the last at %.1f samples (the bar at %.1f), the notes %.0f .. %.0f; swell %.2f\n",
+                n, (int) run.size(), run.empty() ? -1.0 : run.back().t, 16.0 * S16, lo, hi, rev0);
+        check (n == 24 && (int) run.size() == 24, "POW on beat 2, 1/32: 24 notes to the next bar, the track's own trigs resting (hits)", (double) run.size());
+        check (! run.empty() && fabs (run.back().t - 16.0 * S16) <= 32.0 && fabs (run.back().note - 12.0f) < 0.01f, "POW: the landing, the top note, on the downbeat (samples off)", run.empty() ? 1e9 : run.back().t - 16.0 * S16);
+        check (inScale && top, "POW: every note in the scale (C major), two octaves from under the track's pitch to the top", hi - lo);
+        check (post.size() == 1 && fabs (post[0].t - 20.0 * S16) <= 32.0, "POW: the track's trigs back after it (beat 2 of the next bar)", (double) post.size());
+        double gap = 1e9, gmax = 0; for (size_t k = 1; k < run.size(); ++k) { gap = std::min (gap, run[k].t - run[k - 1].t); gmax = std::max (gmax, run[k].t - run[k - 1].t); }
+        check (gap >= 0.5 * S16 - 33.0 && gmax <= 0.5 * S16 + 33.0, "POW: its notes on the 1/32 grid (the shortest gap, samples)", gap);
+        check (fabs (rev0 - 0.6f) < 0.02f, "POW: the REV send swelled to VERB (60 %) at the landing", rev0);
+        std::vector<Hit> tail; runTo (16.0 * S16 + 2.0 * 16.0 * S16 + 2048.0, tail);
+        check (e->tr[0].powRev == 0.0f && ! e->pw.tail, "POW: the swell back to nothing two bars after the landing", e->tr[0].powRev);
+    }
+    // pressed late (a 16th and a bit before the bar): two notes; each style lands on the top
+    {
+        setup (M_SY_RAW); e->setPlay (1);
+        std::vector<Hit> h; runTo (15.2 * S16, h);
+        e->powStart (0);
+        check (e->pw.n == 2, "POW pressed at 15.2 16ths: a short run, two notes (the last 1/32 and the landing)", (double) e->pw.n);
+        bool lands = true;
+        for (int st = 0; st < POW_STYLES; ++st)
+        {
+            setup (M_SY_RAW); e->setPlay (1); e->setGlobal (G_POWS, ((float) st + 0.5f) / POW_STYLES);
+            std::vector<Hit> x; runTo (2.0 * S16, x); e->powStart (0);
+            lands = lands && fabs (e->pw.semis[e->pw.n - 1] - 12.0f) < 0.01f && e->pw.semis[0] < 0.0f;
+            printf ("INFO POW %s from 2/16:", (const char*[]) { "ARP ", "RUN ", "TURN", "TRIL", "OCT " }[st]);
+            for (int k = 0; k < e->pw.n; ++k) printf (" %+.0f", e->pw.semis[k]);
+            printf ("\n");
+        }
+        check (lands, "POW: each style (ARP RUN TURN TRIL OCT) climbs from under the pitch and lands on the top", lands ? 1.0 : 0.0);
+    }
+    // stopped: a bar from the press (33 notes at 1/32); RNGE 4: four octaves; an FX track: nothing
+    {
+        setup (M_SY_RAW); e->setGlobal (G_POWG, 3.5f / POW_RANGES);
+        std::vector<Hit> x; runTo (4096.0, x);
+        e->powStart (0);
+        const double len = e->pw.tEnd - e->pw.tStart;
+        check (e->pw.n == 33 && fabs (len - 16.0 * S16) < 1.0 && fabs (e->pw.semis[32] - 24.0f) < 0.01f && fabs (e->pw.semis[0] + 24.0f) < 0.01f,
+               "POW stopped: a bar from the press, 33 notes; RNGE 4: from two octaves under to two over (samples)", len);
+        std::vector<Hit> r; runTo (e->pw.tEnd + 64.0, r);
+        check ((int) r.size() == 33, "POW stopped: all its notes played (hits)", (double) r.size());
+        setup (M_FXVERB); e->setPlay (1); e->powStart (0);
+        check (! e->pw.on, "POW on an FX track: nothing", (double) e->pw.on);
+    }
+    printf ("%s (%d failed)\n", fails ? "POW: FAILED" : "POW: all passed", fails);
+    delete e;
+    return fails ? 1 : 0;
+}
 static int epromtest()
 {
     int fails = 0;
@@ -7608,6 +7695,7 @@ int main (int argc, char** argv)
     if (argc >= 2 && ! strcmp (argv[1], "v73")) return v73test (argc >= 3 && ! strcmp (argv[2], "table"));
     if (argc >= 2 && ! strcmp (argv[1], "cube")) return cubetest (argc >= 3 && ! strcmp (argv[2], "table"));
     if (argc >= 2 && ! strcmp (argv[1], "eprom")) return epromtest();
+    if (argc >= 2 && ! strcmp (argv[1], "pow")) return powtest();
     if (argc >= 2 && ! strcmp (argv[1], "west")) return westtest();
     if (argc >= 2 && ! strcmp (argv[1], "weft")) return wefttest();
     if (argc >= 2 && ! strcmp (argv[1], "ecrv")) return ecrvtest();
