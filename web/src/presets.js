@@ -75,15 +75,21 @@ const IMPAKT_PRESETS = (() => {
   const cstp = n => pick(['OFF', 'X', 'X+Y', 'XYZ'], n, 'step'), cwp = x => 0.5 + x / 2, cbit = n => pick(['OFF', '12', '10', '8', '6', '4'], n, 'bits');
   const cdc = sec => Math.log(sec / 0.01) / Math.log(400);
   // v91: EPROM: the address (ea: the digits A B C, 0 .. 7 each), SYNC (esy: x1 .. x8, 0 off), FMR (efr: the ratio),
-  // FMT (eft: EXP / LIN), the sync sweep (esw: + ratios, up to 12) and STIM (est: s), the pitch envelope (epe:
+  // FMT (eft: EXP / LIN, v92: TZ), the sync sweep (esw: + ratios, up to 12) and STIM (est: s), the pitch envelope (epe:
   // semitones; PTIM, ept: ms), STEP (estp: 256 .. 8), BITS (ebt: 8 .. 1), TAP (etp: OFF, D7 .. D0), TONE (eto: Hz, 0 open);
-  // DEC as CUBE's (cdc)
+  // DEC as CUBE's (cdc); v92: the SCAN: PATH (epa), SPAN (esp: waves either way, on that path), MODE (emd), TIME (etm: s;
+  // etl: a length on the tempo, with LOCK TEMPO), LOCK and TRIG (ON: TEMPO, RUN)
   const ea = (a, b, c) => ({ a: ix(a, 8), b: ix(b, 8), c: ix(c, 8) });
   const esy = r => r ? 0.02 + 0.98 * (r - 1) / 7 : 0, efr = n => pick(['¼', '½', '1', '1½', '2', '2½', '3', '4', '5', '6', '7', '8'], n, 'fm ratio');
-  const eft = n => pick(['EXP', 'LIN'], n, 'fm type'), esw = r => Math.sqrt(r / 12), est = sec => Math.log(sec / 0.005) / Math.log(400);
+  const eft = n => pick(['EXP', 'LIN', 'TZ'], n, 'fm type'), esw = r => Math.sqrt(r / 12), est = sec => Math.log(sec / 0.005) / Math.log(400);
   const epe = s => 0.5 + s / 96, ept = ms => Math.log(ms / 2) / Math.log(500);
   const estp = n => pick(['256', '128', '64', '32', '16', '8'], String(n), 'steps'), ebt = n => ix(8 - n, 8);
   const etp = n => pick(['OFF', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'D1', 'D0'], n, 'tap'), eto = hz => hz ? Math.log2(hz / 400) / 5.6 : 1;
+  const EPN = { C: 8, B: 8, A: 8, BC: 64, ABC: 512 };
+  const epa = n => pick(['C', 'B', 'A', 'BC', 'ABC'], n, 'path'), esp = (w, path) => 0.5 + w / (2 * (EPN[path] - 1));
+  const emd = n => pick(['POS', 'ENV', 'RAMP', 'TRI', 'SAW', 'RND'], n, 'mode'), etm = sec => Math.log(sec / 0.005) / Math.log(2000);
+  const etl = n => pick(['1/16', '1/8', '3/16', '1/4', '3/8', '1/2', '3/4', '1 BAR', '1.5 BAR', '2 BAR', '3 BAR', '4 BAR', '8 BAR', '16 BAR'], n, 'length');
+  const ON = ix(1, 2);
   // v76: WEST: DEC (wdc: seconds), RATI by name (wrt), PULS (wdv: OFF or the division), CNT (wcnt: 1 .. 16 or '∞'), a
   // bipolar knob (wb: -1 .. 1), a step in semitones (wst: -12 .. 12; DEST PTCH), the times (watk, wsus, wglid: s), the
   // spring's decay (wsdc: s), the modulator's free rate (wfr: Hz), WARM (wwm: Hz), the switches by name
@@ -236,9 +242,11 @@ const IMPAKT_PRESETS = (() => {
     qbr: P.S1, qbd: P.S2, qbx: P.S3, qby: P.S4, qbl: P.S5, qun: P.S6, qsy: P.S8, qst: P.S9, qpe: P.S10, qpt: P.S11, qsp: P.S12, qwp: P.S13, qbt: P.S14,
     // v91: EPROM's sides: VCO (efmr FMR: efr(), efmt FMT: eft(), eswp SWEP: esw(), estm STIM: est(), epen PENV: epe(),
     // eptm PTIM: ept(), edrf DRFT) and ROM (estp STEP: estp(), ebit BITS: ebt(), etap TAP: etp(), etmx TMIX, esub SUB, edac
-    // DAC, eton TONE: eto())
+    // DAC, eton TONE: eto()), v92: SCAN (epth PATH: epa(), espn SPAN: esp(), emod MODE: emd(), etim TIME: etm() or etl(),
+    // elck LOCK, etrg TRIG, emrf MRPH)
     efmr: P.S1, efmt: P.S2, eswp: P.S3, estm: P.S4, epen: P.S5, eptm: P.S6, edrf: P.S7,
     estp: P.S8, ebit: P.S9, etap: P.S10, etmx: P.S11, esub: P.S12, edac: P.S13, eton: P.S14,
+    epth: P.S15, espn: P.S16, emod: P.S17, etim: P.S18, elck: P.S19, etrg: P.S20, emrf: P.S21,
     // v76: WEST's sides: OSC (wsh the wave, wfd FOLD (v77): wfold(), wgl GLID: wglid(), wdr DRFT, wte TENV: wb(), wve VELO, wwa WARM:
     // wwm()), MOD (wmw the wave: wwv(), wmo FM / AM: WAM, wky KEYD / FREE: WFREE, wfq the detune or the free rate:
     // wfr(), wme MENV: wb(), wtm TMOD, wmx MOSC), PULS (wcn CNT: wcnt(), wbn BNCE, wac ACNT: wb(), wsw SWNG, wpr PROB,
@@ -1472,6 +1480,15 @@ const IMPAKT_PRESETS = (() => {
     ['SENNI', 'SUB SQUARE', { ...ea(0, 3, 0), D: cdc(.5), esub: .7, ebit: ebt(3) }],
     ['HUDMO', 'SYNC SWEEP LEAD', { ...ea(0, 2, 0), T: st(12), D: cdc(1.4), d: esy(1.8), eswp: esw(8), estm: est(.6), dl: .25 }],
     ['PLAID', 'ROM BELLS', { ...ea(6, 4, 2), T: st(24), D: cdc(1.6), eton: eto(6000), rv: .3 }],
+    // v92: the SCAN (the address moving while the note sounds) and TZ (linear FM through zero)
+    ['AE', 'PERC SCAN', { ...ea(7, 0, 3), T: st(-24), D: cdc(4), epth: epa('B'), espn: esp(7, 'B'), emod: emd('SAW'), etim: etl('2 BAR'), elck: ON, etrg: ON }],
+    ['BOC', 'CUBE CRAWL', { ...ea(2, 0, 0), T: st(12), D: cdc(4), at: .3, epth: epa('ABC'), espn: esp(40, 'ABC'), emod: emd('TRI'), etim: etm(9), emrf: 1, edrf: .5, rv: .3 }],
+    ['AFX', 'HARM PLUCK', { ...ea(2, 0, 0), T: st(12), D: cdc(.7), epth: epa('C'), espn: esp(7, 'C'), emod: emd('ENV'), etim: etm(1.5), emrf: .6 }],
+    ['OPN', 'VOWEL MORPH', { ...ea(3, 0, 3), T: st(12), D: cdc(3), epth: epa('B'), espn: esp(4, 'B'), emod: emd('TRI'), etim: etm(2.5), emrf: 1, rv: .2 }],
+    ['CHIP', 'WAVE DICE', { ...ea(0, 0, 0), T: st(12), D: cdc(.25), epth: epa('BC'), espn: esp(63, 'BC'), emod: emd('RND'), etim: etl('1/16'), elck: ON, etrg: ON }],
+    ['PLAID', 'TZ BELL', { ...ea(0, 0, 0), T: st(24), D: cdc(2.5), e: 1, efmr: efr('2½'), efmt: eft('TZ'), edrf: .2, rv: .3 }],
+    ['AFX', 'TZ METAL', { ...ea(0, 0, 0), T: st(10), D: cdc(.35), e: .9, efmr: efr('1½'), efmt: eft('TZ'), epen: epe(-12), eptm: ept(60) }],
+    ['SQPR', 'TZ BASS', { ...ea(0, 1, 0), T: st(-12), D: cdc(.5), e: .45, efmr: efr('1'), efmt: eft('TZ'), d: esy(2) }],
   ],
   };
 

@@ -1192,8 +1192,9 @@ function testWav(bpm, bars, variant) {
         ok('RADIO: the page\'s engine decodes an MP3 stream for a receiver (44.1 kHz stereo, 128 kbit/s) and keeps it in hand', rd.fmt === '44100/2/128' && rd.engine.state === 4 && rd.engine.fill > 0.5,
           JSON.stringify({ fmt: rd.fmt, engine: rd.engine }));
       }
-      // v91: EPROM (N°48, SYNTH): MAIN (A B C, SYNC, FM, SIDE), VCO, ROM; B and C named in A's family; defaults as the
-      // engine's; 18 presets; a pad held: the engine's info for its screen (playing, the address, 256 bytes, the clock)
+      // v91: EPROM (N°48, SYNTH): MAIN (A B C, SYNC, FM, SIDE), VCO, ROM, v92: SCAN; B and C named in A's family; SPAN in
+      // waves along PATH, TIME on the tempo with LOCK; FMT's TZ; defaults as the engine's; 26 presets; a pad held: the
+      // engine's info for its screen (playing, the address, 256 bytes, the clock)
       {
         const ep = {};
         await page.click('#mid'); await page.waitForTimeout(100);
@@ -1206,13 +1207,17 @@ function testWav(bpm, bars, variant) {
         await setP('A', 0.5 / 8); await setP('B', 2.5 / 8); await setP('C', 0.5 / 8); await setP('D', 0.51);
         ep.sync2 = await kV(5);
         await setP('D', 0);
-        await setP('F', 0.5); ep.vco = await kL8(); ep.fmr = await kV(0);
-        await setP('F', 0.85); ep.rom = await kL8(); ep.step = await kV(0); ep.tap = await kV(2); ep.tone = await kV(6);
+        await setP('F', 0.3); ep.vco = await kL8(); ep.fmr = await kV(0); ep.fmt = await kV(1);
+        await setP('S2', 0.9); ep.tz = await kV(1); await setP('S2', 1 / 6);
+        await setP('F', 0.6); ep.rom = await kL8(); ep.step = await kV(0); ep.tap = await kV(2); ep.tone = await kV(6);
+        await setP('F', 0.9); ep.scan = await kL8(); ep.path = await kV(0); ep.span = await kV(1); ep.mode = await kV(2); ep.time = await kV(3);
+        await setP('S15', 0.9); await setP('S16', 1); ep.span2 = await kV(1); await setP('S16', 0.5 - 2 / 14); await setP('S15', 0.1); ep.span3 = await kV(1);
+        await setP('S19', 0.75); ep.time2 = await kV(3); await setP('S19', 0.25); await setP('S16', 0.5);
         await setP('F', 0.1);
         ep.pre = await page.evaluate(() => window.__impakt.presetEntries(47).length);
         const M = await page.evaluate(() => window.__impakt.MACH[47]);
         const wxe = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.resolve(__dirname, '../web/impakt.wasm'))), {}).exports;
-        ep.defs = M.sd.length === 14 && M.sd.every((v, i) => Math.abs(wxe.sk_side_def(47, i) - v) < 1e-4) && wxe.sk_side_def(47, 14) === 0
+        ep.defs = M.sd.length === 21 && M.sd.every((v, i) => Math.abs(wxe.sk_side_def(47, i) - v) < 1e-4) && wxe.sk_side_def(47, 21) === 0
           && M.d.slice(2).every((v, i) => Math.abs(wxe.sk_af_def(47, i) - v) < 1e-4);
         // a pad held: the screen's info (the voice playing, BASIC SAW RAW, 256 steps of 8 bits, the bytes rising, the clock)
         const ti = await page.evaluate(() => window.__impakt.ui.t);
@@ -1227,11 +1232,13 @@ function testWav(bpm, bars, variant) {
         }
         await page.screenshot({ path: `${shotDir}/impakt-${label}-eprom.png`, fullPage: true });
         await pad.dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
-        ok('EPROM (v91): N°48 in SYNTH; MAIN (A B C SYNC FM SIDE: B and C named in A\'s family), VCO (FMR FMT SWEP STIM PENV PTIM DRFT), ROM (STEP BITS TAP TMIX SUB DAC TONE); defaults as the engine\'s; 18 presets; its screen\'s info while a pad is held',
+        ok('EPROM (v91): N°48 in SYNTH; MAIN (A B C SYNC FM SIDE: B and C named in A\'s family), VCO (FMR FMT SWEP STIM PENV PTIM DRFT; v92: FMT TZ), ROM (STEP BITS TAP TMIX SUB DAC TONE), v92: SCAN (PATH SPAN MODE TIME LOCK TRIG MRPH: SPAN in waves along PATH, TIME on the tempo); defaults as the engine\'s; 26 presets; its screen\'s info while a pad is held',
           ep.pick === 'SYNTH|N°48|EPROM|イーピーロム' && ep.main === 'TUNE,DEC,A,B,C,SYNC,FM,SIDE' && ep.a === 'BASIC' && ep.b === 'SAW' && ep.c === 'RAW' && ep.sync === 'OFF'
-          && ep.side.opts === 'MAIN,VCO,ROM' && ep.side.on === 'MAIN' && ep.harm === 'HARM EQUAL 1 P' && ep.pulse === '≥38% W 49%' && ep.sync2 === '×4.50'
-          && ep.vco === 'FMR,FMT,SWEP,STIM,PENV,PTIM,DRFT,SIDE' && ep.fmr === '1' && ep.rom === 'STEP,BITS,TAP,TMIX,SUB,DAC,TONE,SIDE' && ep.step === '256' && ep.tap === 'OFF' && ep.tone === 'OPEN'
-          && ep.pre === 19 && ep.defs && ep.info && ep.info.on && ep.info.abc === '020' && ep.info.n === 256 && ep.info.bits === 8 && ep.info.rise > 240 && ep.info.len === 272
+          && ep.side.opts === 'MAIN,VCO,ROM,SCAN' && ep.side.on === 'MAIN' && ep.harm === 'HARM EQUAL 1 P' && ep.pulse === '≥38% W 49%' && ep.sync2 === '×4.50'
+          && ep.vco === 'FMR,FMT,SWEP,STIM,PENV,PTIM,DRFT,SIDE' && ep.fmr === '1' && ep.fmt === 'EXP' && ep.tz === 'TZ' && ep.rom === 'STEP,BITS,TAP,TMIX,SUB,DAC,TONE,SIDE' && ep.step === '256' && ep.tap === 'OFF' && ep.tone === 'OPEN'
+          && ep.scan === 'PATH,SPAN,MODE,TIME,LOCK,TRIG,MRPH,SIDE' && ep.path === 'C' && ep.span === 'OFF' && ep.mode === 'ENV' && /^300 ?ms$|^0?\.30?s$/.test(ep.time)
+          && ep.span2 === '+511' && ep.span3 === '−2' && ep.time2 === '1 BAR'
+          && ep.pre === 27 && ep.defs && ep.info && ep.info.on && ep.info.abc === '020' && ep.info.n === 256 && ep.info.bits === 8 && ep.info.rise > 240 && ep.info.len === 272
           && ep.info.clk > 256 * 30 && ep.info.clk < 256 * 600, JSON.stringify(ep));
       }
       // HALO: its CHORD page (REL for DEC, the shapes, the progressions, SIDE a two-way switch), its VOICE page; it plays a

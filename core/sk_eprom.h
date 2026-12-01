@@ -11,32 +11,45 @@
 //  THE VCO   runs at the note times the steps of a cycle (256 by default: 16.7 kHz for C2), so the converter's steps
 //            stay locked to the note: what a 8-bit stair adds lands on the note's own harmonics. Modelled: a slow
 //            wander and a jitter of its period, its tracking falling flat at the top of its range (DRFT), exponential
-//            or linear FM from a sine at a ratio of the note (LIN stalls at zero, as a core that cannot run backwards),
-//            hard sync (the counter sent back to 0 by the note while the VCO runs at SYNC times it), sweeps.
+//            or linear FM from a sine at a ratio of the note (LIN stalls at zero, as a core that cannot run backwards;
+//            v92: TZ runs through zero, the counter going backwards while the modulator pulls it below, so the pitch
+//            stays the note's however deep), hard sync (the counter sent back to 0 by the note while the VCO runs at
+//            SYNC times it), sweeps.
+//  THE SCAN  (v92) the address moved while the note sounds: along C, B or A (each wrapping on its own), through a
+//            family (B C as one 6-bit number, C carrying into B) or the whole ROM (A B C as 9 bits); by a decay, a ramp,
+//            a triangle, a saw or random places, on its own time or the tempo's, from each hit or running on; the
+//            address lines jumping from a wave to the next as the chip's do, or a crossfade between the two (MRPH).
 //  OUTPUT    the stair itself, rendered exactly (each step's area over each quarter sample, at four times the rate,
 //            then two halfbands down), STEP (the counter's length: 256 .. 8 steps a cycle), BITS (8 .. 1: the low data lines held low),
 //            DAC (the converter's ladder mismatched), a bit tap (one data line alone, a pulse wave: TAP, TMIX), SUB
 //            (a square an octave down, from the counter's overflow), TONE (the converter's RC filter), the VCA (DEC).
 //
-//  MAIN      A B C (the digits), SYNC (OFF, x1 .. x8), FM, SIDE (MAIN / VCO / ROM)
-//  VCO       FMR (the modulator's ratio), FMT (EXP / LIN), SWEP (an envelope on SYNC: + up to 12), STIM, PENV (a pitch
-//            envelope, +-48 semitones), PTIM, DRFT
+//  MAIN      A B C (the digits), SYNC (OFF, x1 .. x8), FM, SIDE (MAIN / VCO / ROM / SCAN)
+//  VCO       FMR (the modulator's ratio), FMT (EXP / LIN / TZ), SWEP (an envelope on SYNC: + up to 12), STIM, PENV (a
+//            pitch envelope, +-48 semitones), PTIM, DRFT
 //  ROM       STEP, BITS, TAP (OFF, D7 .. D0), TMIX, SUB, DAC, TONE
+//  SCAN      PATH (C, B, A, BC, ABC), SPAN (how far, either way: up to the path's length), MODE (POS: SPAN a place, for
+//            the modulators to move; ENV, RAMP, TRI, SAW, RND), TIME (5 ms .. 10 s, or 1/16 .. 16 bars), LOCK (FREE /
+//            TEMPO), TRIG (HIT / RUN), MRPH (JUMP .. a full crossfade)
 #pragma once
 #include "sk_math.h"
 #include "sk_os.h"
 
 namespace sk {
 
-enum { EP_WAVES = 512, EP_LEN = 256, EP_STEPS = 6, EP_BITS = 8, EP_TAPS = 9, EP_FMRS = 12, EP_INFO = 272 };
+enum { EP_WAVES = 512, EP_LEN = 256, EP_STEPS = 6, EP_BITS = 8, EP_TAPS = 9, EP_FMRS = 12, EP_FMTS = 3, EP_INFO = 272,
+       EP_PATHS = 5, EP_MODES = 6 };
+enum { EP_POS = 0, EP_ENV, EP_RAMP, EP_TRI, EP_SAW, EP_RND };
 
 // the ROM (made once): 512 waves of 256 bytes
 struct EpromRom { unsigned char w[EP_WAVES][EP_LEN]; };
 
 // a voice: the note's phase (the sync's master), the counter's (cycles of the wave), the modulator's; the sub's flip-
 // flop; the sync sweep and pitch envelopes; the wander (now, where it goes, the jitter, its clock); the converter's RC, the
-// DC block; the table this chunk reads (the wave through STEP, BITS, DAC, TAP: its N values and their running sums) and
-// what it was made from; for the screen: the clock, SYNC, the note, the wave
+// DC block; what the converter makes of each byte (BITS, DAC, TAP: lut) and what it was made from; the two tables this
+// chunk reads (v92: the wave the scan is on and the next along its path, each its N values and their running sums) and
+// which waves they are; the scan (its phase, its decay, where it was, the seed of its random places, its first chunk);
+// for the screen: the clock, SYNC, the note, the wave heard most, the scan's offset and share
 struct EpromState
 {
     double pm, ps, pf;
@@ -45,10 +58,13 @@ struct EpromState
     float  wd, wdT, jt; int wdN;
     float  lp, dcx, dcy;
     HalfbandDown<16> os4;             // (4x down to 2x; the voice's own halfband takes 2x down to the rate)
-    float  t[EP_LEN], c[EP_LEN + 1];
-    int    key, kd, kt, n;
+    float  lut[256];
+    int    lk, kd, kt, n;
+    float  t[2][EP_LEN], c[2][EP_LEN + 1];
+    int    tw[2];
+    double sph; float sce, sprev; u32 sseed; int sfirst;
     float  clk, sync, f0;
-    int    cc;
+    int    cc; float soff, smix;
 };
 
 void epromFactory();
