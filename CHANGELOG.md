@@ -1,5 +1,17 @@
 # Versions d'IMPAKT
 
+## 0.93.0
+
+- **POW!** : une touche rouge à côté de WTF?! (ou **X** au clavier). La piste affichée joue une montée qui finit pile sur
+  la prochaine mesure : appuyée en début de mesure, elle est longue ; vers la fin, c'est une rafale. Elle part du grave et
+  monte en crescendo, toujours dans la gamme (celle du quantiseur, sinon une pentatonique mineure sur la piste), et la
+  reverb de la piste gonfle pendant la montée, pour que la note aiguë résonne. Les trigs de la piste se taisent le temps
+  de la montée.
+  - Ses réglages (la flèche sur la touche) : l'ornement (**ARP**, **RUN**, **TURN**, **TRIL**, **OCT**), la vitesse des
+    notes (1/64 à 1/8), l'étendue (1 à 4 octaves), où elle arrive (la prochaine mesure, 2 ou 4 mesures) et la dose de
+    reverb ; la forme de la montée dessinée.
+  - Sur toutes les machines qui ont une hauteur, batteries comprises ; la touche s'allume et se remplit jusqu'à l'arrivée.
+
 ## 0.92.0
 
 - **EPROM balaie sa ROM** : une quatrième page, **SCAN**, fait bouger l'adresse pendant que la note sonne.

@@ -341,9 +341,27 @@ enum Global {
     // tempo; HIT: from each hit; ONE: one cycle from each hit, then it rests) and its spread (the settings apart in
     // phase, then half of them upside down). It moves the tracks marked r, as LIVE did (G_XMSK), by the knob G_XRND
     G_WTFM, G_WTFL, G_WTFS, G_WTFW, G_WTFR, G_WTFY, G_WTFT, G_WTFP,
+    // v93: POW!: a run climbing to the next bar on the track shown (Engine::powStart): its ornament (ARP RUN TURN TRIL
+    // OCT), its notes' rate (1/64 .. 1/8), its range (1 .. 4 octaves), where it lands (the next bar, 2 bars, 4 bars),
+    // the reverb it swells into (the track's REV send raised toward it as it climbs, held a bar after it lands)
+    G_POWS, G_POWR, G_POWG, G_POWL, G_POWV,
     NUM_GLOBALS
 };
 enum { WTF_LIVE = 0, WTF_LOOMND = 1, WTF_LFO = 2, WTF_MODES = 3, WTF_LENS = 13, WTF_WAVES = 8, WTF_SYNCS = 14, WTF_TRIGS = 3 };
+// POW! (v93): its notes' rates (16ths a note: 1/64, 1/32 triplets, 1/32, 1/16 triplets, 1/16, 1/8), where it lands (16ths)
+enum { POW_MAX = 256, POW_INFO = 8, POW_STYLES = 5, POW_RATES = 6, POW_RANGES = 4, POW_LANDS = 3 };
+static const float POW_RATE16[POW_RATES] = { 0.25f, 1.0f / 3.0f, 0.5f, 2.0f / 3.0f, 1.0f, 2.0f };
+static const int   POW_LAND16[POW_LANDS] = { 16, 32, 64 };
+// a run: playing, on which track, the next note and how many; whether it started with the transport running; when it
+// was pressed, when it lands, the time between its notes (samples); each note from the track's pitch (semitones); the
+// swell (its peak, when the run landed, still on, on which track)
+struct PowRun
+{
+    int    on, t, i, n, ran;
+    double tStart, tEnd, dt;
+    float  semis[POW_MAX];
+    float  peak; double landAt; int tail, tt;
+};
 // LOOMND's loop lengths (steps), the LFO's lengths on the tempo (16ths a cycle)
 static const int WTF_LEN[WTF_LENS] = { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 64 };
 static const int WTF_SYNC[WTF_SYNCS] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 128, 256 };
@@ -568,6 +586,7 @@ struct Track
     float lock[NUM_STEPS][NUM_PARAMS];
     int   len, spd, mute;
     int   q;             // follows the scale quantiser
+    float powRev;        // v93: POW!'s swell: added to the REV send
 
     int   curStep;       // for UI playhead
     int   hitCount;      // increments on each trigger (UI flash)
@@ -768,6 +787,12 @@ struct Engine
     // v89: WTF?!'s LFO: its phase on the tempo or free (cycles), its rate this chunk (cycles a sample), each setting's
     // value this chunk (RUN), and the mode, wave, spread and trigger read once a chunk
     double wtfPh; double wtfRate; float wtfVal[12]; int wtfMode, wtfWave, wtfTrig; float wtfSpr;
+    // v93: POW!: the run playing (or the last one's swell), its start, its notes, its info for the page
+    PowRun pw;
+    void   powStart (int t);
+    void   powFire();
+    double powNext() const { return pw.tEnd - (double) (pw.n - 1 - pw.i) * pw.dt; }
+    void   powInfo (float* out) const;
     void   wtfTick (int n);
     float  wtfAt (double ph, int k) const;
     void   wtfApply (Voice& v, float* P, int n);

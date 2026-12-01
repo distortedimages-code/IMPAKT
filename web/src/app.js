@@ -2,7 +2,7 @@
 'use strict';
 
 // ------------------------------------------------------------------ model constants (mirror core/sk_engine.h)
-const NT = 8, NS = 16, NSTEP = 64, NPAT = 128, NP = 284, NG = 190, NM = 48, MS = 64, MS32 = 32, NIR = 24, NORG = 36, RAT_MAX = 16;
+const NT = 8, NS = 16, NSTEP = 64, NPAT = 128, NP = 284, NG = 195, NM = 48, MS = 64, MS32 = 32, NIR = 24, NORG = 36, RAT_MAX = 16;
 // LFO destinations (core LFO_DEST): 24 until v4, then the retrig rate / count / velocity curve, then (v8) PRISM's,
 // then (v10) HP, LP and the mid frequency of TONE. The envelope followers use the same list
 const NDEST = 38, NDEST_V4 = 24, NDEST_V7 = 27, NDEST_V9 = 35;
@@ -136,7 +136,9 @@ const G = { BPM:0, SWING:1, DTIM:2, DFB:3, DTON:4, DPNG:5, RSIZ:6, RDMP:7, MDRV:
   PRT1:162, PSH1:163, PRT2:164, PSH2:165, PDPA:166, PFBA:167, PDPB:168, PFBB:169, PBSW:170, PSYN:171, PRTE:172, PLVL:173, PHON:174,
   DMDL:175, DBW:176, DVDP:177, DVRT:178, DVSH:179, DVEN:180, DHLD:181,
   // v89: WTF?! (LIVE's key): its mode, LOOMND's loop (length, seed), the LFO (wave, rate, SYNC / FREE, RUN / HIT / ONE, spread)
-  WTFM:182, WTFL:183, WTFS:184, WTFW:185, WTFR:186, WTFY:187, WTFT:188, WTFP:189 };
+  WTFM:182, WTFL:183, WTFS:184, WTFW:185, WTFR:186, WTFY:187, WTFT:188, WTFP:189,
+  // v93: POW! (a run climbing to the next bar on the track shown): its ornament, its notes' rate, range, landing, reverb
+  POWS:190, POWR:191, POWG:192, POWL:193, POWV:194 };
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const idx = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v * n)));
@@ -1002,6 +1004,9 @@ const WTF_MODES = ['LIVE', 'LOOMND', 'LFO'];
 const WTF_LEN = [1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 64];
 const WTF_WAVES = ['SIN', 'TRI', 'SAW+', 'SAW-', 'SQR', 'S&H', 'SLEW', 'EXP'];
 const WTF_SYNC = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 128, 256];
+// v93: POW!: its ornaments, its notes' rates (and in 16ths), its ranges (octaves), where it lands (core/sk_engine.h)
+const POW_STYLES = ['ARP', 'RUN', 'TURN', 'TRIL', 'OCT'], POW_RATES = ['1/64', '1/32T', '1/32', '1/16T', '1/16', '1/8'];
+const POW_RATE16 = [0.25, 1 / 3, 0.5, 2 / 3, 1, 2], POW_RANGES = ['1', '2', '3', '4'], POW_LANDS = ['1 BAR', '2 BAR', '4 BAR'];
 const WTF_SYNC_L = ['1/16', '1/8', '3/16', '1/4', '3/8', '1/2', '3/4', '1 BAR', '1.5 BAR', '2 BAR', '3 BAR', '4 BAR', '8 BAR', '16 BAR'];
 const WTF_TRIGS = ['RUN', 'HIT', 'ONE'];
 const wtfHz = v => 0.05 * Math.pow(400, v);
@@ -1061,6 +1066,8 @@ const GP = {
   [G.WTFS]: k('SEED', v => String(Math.round(v * 999))), [G.WTFW]: k('WAVE', fL(WTF_WAVES), WTF_WAVES.length),
   [G.WTFR]: k('RATE', v => state && state.g[G.WTFY] > 0.5 ? fHzLow(wtfHz(v)) : WTF_SYNC_L[idx(v, WTF_SYNC.length)]),
   [G.WTFY]: k('CLK', fL(['SYNC', 'FREE']), 2), [G.WTFT]: k('TRIG', fL(WTF_TRIGS), 3), [G.WTFP]: k('SPRD', fPct),
+  [G.POWS]: k('STYL', fL(POW_STYLES), 5), [G.POWR]: k('RATE', fL(POW_RATES), 6), [G.POWG]: k('RNGE', fL(POW_RANGES.map(x => x + ' OCT')), 4),
+  [G.POWL]: k('LAND', fL(POW_LANDS), 3), [G.POWV]: k('VERB', fOff(fPct)),
 };
 // GRAIN readouts, following the module's laws (core/mi/beads)
 const grainMedia = () => idx(state.g[G.GMED], 4);
@@ -2007,7 +2014,10 @@ const V68_DEFAULT = [mid(1, 4), 0.75, 0.8, 1, 0.35, 0, 0.45, 0, 0.7, 0.3, 0.7, 0
 // v89 (core/sk_engine.cpp init): WTF?! in LIVE, LOOMND's loop 16 steps (seed 0), the LFO a sine of a bar on the tempo,
 // running, its settings half apart
 const V88_DEFAULT = [mid(0, 3), mid(9, 13), 0, mid(0, 8), mid(7, 14), 0.25, mid(0, 3), 0.5];
+// v93 (core/sk_engine.cpp init): POW! in TURN, 1/32, over two octaves, landing on the next bar, swelling to 60 %
+const V93_DEFAULT = [mid(2, 5), mid(2, 6), mid(1, 4), mid(0, 3), 0.6];
 function gDefault(g) {
+  if (g >= G.POWS) return V93_DEFAULT[g - G.POWS];
   if (g >= G.WTFM) return V88_DEFAULT[g - G.WTFM];
   if (g >= G.CHMD) return V68_DEFAULT[g - G.CHMD];
   if (g >= G.QSRC) return V591_DEFAULT[g - G.QSRC];
@@ -2046,7 +2056,7 @@ function demoState() {
   const s = { v: SV, scale: scaleMask(SCALES[1][1], 0), qroot: 0,
               g: [124, 0.12, mid(7, 11), 0.42, 0.38, 0.7, 0.5, 0.45, 0.12, 0.8,
                   0.6, 0.3, 0.5, 0.2, 0.55, 0, 0, 0.6, ...MASTER_DEMO,
-                  mid(5, NREV), 0.32, 0.18, 0.22, 0.4, 0.62, mid(1, 5), 0.45, ...MIX_DEFAULT, ...LOOP_DEFAULT, ...DICE_DEFAULT, ...V6_DEFAULT, ...V7_DEFAULT, ...V11_DEFAULT, ...V12_DEFAULT, ...V591_DEFAULT, ...V68_DEFAULT, ...V88_DEFAULT], tracks: kit.map(newTrack) };
+                  mid(5, NREV), 0.32, 0.18, 0.22, 0.4, 0.62, mid(1, 5), 0.45, ...MIX_DEFAULT, ...LOOP_DEFAULT, ...DICE_DEFAULT, ...V6_DEFAULT, ...V7_DEFAULT, ...V11_DEFAULT, ...V12_DEFAULT, ...V591_DEFAULT, ...V68_DEFAULT, ...V88_DEFAULT, ...V93_DEFAULT], tracks: kit.map(newTrack) };
   const on = (t, list, locks) => list.forEach(i => { s.tracks[t].steps[i].on = 1; if (locks && locks[i]) s.tracks[t].steps[i].l = locks[i]; });
   const rat = (t, list) => list.forEach(([i, n]) => { s.tracks[t].steps[i].r = n; });
   const set = (t, vals) => Object.assign(s.tracks[t].p, vals);
@@ -2106,7 +2116,7 @@ function initState() {
               g: [124, 0, mid(7, 11), 0.42, 0.38, 0.7, 0.5, 0.45, 0, 0.8,
                   0.6, 0.3, 0.5, 0.2, 0.55, 0, 0, 0.6, ...MASTER_NEUTRAL,
                   mid(4, NREV), 0.45, 0, 0.5, 0.5, 0.6, mid(0, 5), 0.35,
-                  0, 0.5, 0, 0.5, 0.5, 0.5, 0.6, mid(0, 2), ...LOOP_DEFAULT, ...DICE_DEFAULT, ...V6_DEFAULT, ...V7_DEFAULT, ...V11_DEFAULT, ...V12_DEFAULT, ...V591_DEFAULT, ...V68_DEFAULT, ...V88_DEFAULT],
+                  0, 0.5, 0, 0.5, 0.5, 0.5, 0.6, mid(0, 2), ...LOOP_DEFAULT, ...DICE_DEFAULT, ...V6_DEFAULT, ...V7_DEFAULT, ...V11_DEFAULT, ...V12_DEFAULT, ...V591_DEFAULT, ...V68_DEFAULT, ...V88_DEFAULT, ...V93_DEFAULT],
               tracks: kit.map(m => {
                 const t = newTrack(m), st = startSound(m);
                 Object.assign(t.p, st.vals);
@@ -4466,6 +4476,7 @@ function onPos(d) {
   ui.cube = d.cube || null;
   ui.west = d.west || null;
   ui.eprom = d.eprom || null;    // (v91: EPROM on the page: its address, clock, counter, the bytes it reads)
+  ui.powI = d.pow || null;       // (v93: POW!'s run: playing, the track, notes played, how many, how far)
   // RADIO: the track shown (its receiver, the loop, the history's peaks); the receivers; the answers to the panel's questions
   ui.radio = d.radio || null;
   if (d.radios) radioUpdate(d.radios);
@@ -7596,7 +7607,7 @@ function renderLive() {
   el.setAttribute('aria-expanded', String(!!ui.wtf));
   renderWtf();
 }
-function setWtfOpen(open) { ui.wtf = !!open; renderLive(); }
+function setWtfOpen(open) { ui.wtf = !!open; if (ui.wtf && ui.pow) { ui.pow = false; renderPow(); } renderLive(); }
 // a new mode keeps how much (LOOMND takes it to the right: the draws, as LIVE has them)
 function setWtfMode(m) {
   const pm = wtfMode(); if (m === pm) return;
@@ -7604,6 +7615,84 @@ function setWtfMode(m) {
   setGlobal(G.WTFM, mid(m, 3));
   setGlobal(G.XRND, m === 1 ? 0.5 + amt / 2 : amt);
   renderLive();
+}
+// ------------------------------------------------------------------ POW! (v93)
+// A red key beside WTF?!: pressed, the track shown plays a run that climbs to the next bar (core: Engine::powStart),
+// always in the scale, louder as it climbs, into a swell of reverb; its small key opens its settings in place of the
+// looper and the scale (as WTF?!'s): STYL, RATE, RNGE, LAND, VERB, and the run's shape for a bar at that rate. Lit while
+// a run plays, its fill how far it has got to the landing. Key: X
+function powFire() {
+  backend.ensureAudio();
+  if (fxM(trackMachine(ui.t))) { ui.powNo = performance.now() + 600; return; }     // (an FX track has no pitch to climb)
+  send(['pow', ui.t]); ui.powAt = performance.now();
+}
+function setPowOpen(open) { ui.pow = !!open; if (ui.pow && ui.wtf) setWtfOpen(false); renderPow(); }
+// the run's degrees for N notes over R octaves of a 7-note scale, as the engine climbs them (its preview)
+function powDegrees(style, N, R) {
+  const S = 7, dS = 0, dE = R * S, out = [];
+  for (let k = 0; k < N; k++) {
+    const u = N > 1 ? k / (N - 1) : 1, p = dS + (dE - dS) * u;
+    let d = style === 0 ? Math.floor(dS + Math.max(0, dE - 4 - dS) * u + 0.5) + 2 * (k % 3) : style === 1 ? Math.floor(p + 0.5)
+      : style === 2 ? Math.floor(p + (k & 1 ? 1.5 : 0) + 0.5) : style === 3 ? dS + 2 * Math.floor((p - dS) / 2) + (k & 1) : Math.floor(p + 0.5) - (k & 1 ? S : 0);
+    if (k === N - 1) d = dE;
+    out.push(Math.max(0, Math.min(dE, d)));
+  }
+  return out;
+}
+function buildPow() {
+  const key = $('pow'); if (!key) return;
+  key.addEventListener('pointerdown', e => { e.preventDefault(); powFire(); key.classList.add('down'); });
+  const lift = () => key.classList.remove('down');
+  key.addEventListener('pointerup', lift); key.addEventListener('pointercancel', lift); key.addEventListener('pointerleave', lift);
+  key.addEventListener('click', e => { if (e.detail === 0) powFire(); });      // (the keyboard)
+  $('powset').addEventListener('click', () => setPowOpen(!ui.pow));
+  $('powx').addEventListener('click', () => setPowOpen(false));
+  const seg = (host, list, g, aria) => {
+    list.forEach((n, i) => { const b = document.createElement('button'); b.className = 'qf'; b.textContent = n; b.dataset.i = i; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', aria(n)); host.appendChild(b); });
+    host.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { setGlobal(g, mid(+b.dataset.i, list.length)); renderPow(); } });
+  };
+  seg($('pstyl'), POW_STYLES, G.POWS, n => n);
+  seg($('prate'), POW_RATES, G.POWR, n => 'Notes every ' + n);
+  seg($('prnge'), POW_RANGES, G.POWG, n => n + (n === '1' ? ' octave' : ' octaves'));
+  seg($('pland'), POW_LANDS, G.POWL, n => 'Lands on the next ' + n.toLowerCase());
+  dragReadout($('pverb'), () => state.g[G.POWV], v => { setGlobal(G.POWV, clamp(v, 0, 1)); renderPow(); }, 1 / 200);
+  $('pverb').addEventListener('dblclick', () => { setGlobal(G.POWV, 0.6); renderPow(); });
+}
+let powKey = '';
+function renderPow() {
+  const bar = $('powbar'); if (!bar) return;
+  const g = state.g, open = !!ui.pow;
+  bar.hidden = !open;
+  bar.closest('.seqrow').classList.toggle('pow', open);
+  $('powset').setAttribute('aria-expanded', String(open)); $('powk').classList.toggle('open', open);
+  if (!open) return;
+  const st = idx(g[G.POWS], 5), ri = idx(g[G.POWR], 6), R = idx(g[G.POWG], 4), li = idx(g[G.POWL], 3);
+  const key = [st, ri, R, li, g[G.POWV]].join('|');
+  if (key === powKey) return; powKey = key;
+  [['pstyl', st], ['prate', ri], ['prnge', R], ['pland', li]].forEach(([id, on]) => [...$(id).children].forEach((b, i) => { b.classList.toggle('on', i === on); b.setAttribute('aria-checked', String(i === on)); }));
+  $('pverbv').textContent = fOff(fPct)(g[G.POWV]);
+  // the run's shape: a bar of it from the downbeat at this rate (a 4-bar LAND: its last bar), each note a bar of its
+  // height, louder ones brighter; the landing in red
+  const N = Math.min(64, Math.round(16 / POW_RATE16[ri])), ds = powDegrees(st, N, R + 1), top = (R + 1) * 7;
+  const W = 192, H = 30, bw = W / N;
+  let bars = '';
+  ds.forEach((d, k) => { const h = 2 + (H - 3) * d / top, last = k === N - 1;
+    bars += `<rect${last ? ' class="l"' : ''} x="${(k * bw + (bw > 3 ? 0.5 : 0)).toFixed(2)}" y="${(H - h).toFixed(2)}" width="${Math.max(0.6, bw - (bw > 3 ? 1 : 0.2)).toFixed(2)}" height="${h.toFixed(2)}" opacity="${(0.35 + 0.65 * Math.pow(N > 1 ? k / (N - 1) : 1, 1.4)).toFixed(2)}"/>`; });
+  const svg = $('pwave');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = bars;
+}
+// the key, every frame: lit while a run plays (its fill how far it has got), a short flash at a press before the engine
+// says so; a press on an FX track: a short shake
+function powLive(now) {
+  const key = $('pow'); if (!key) return;
+  const pi = ui.powI, on = !!(pi && pi[0] > 0.5) || (ui.powAt && now - ui.powAt < 120);
+  const f = pi && pi[0] > 0.5 ? clamp(pi[4], 0, 1) : 0;
+  if (on !== ui.powOn) { ui.powOn = on; key.classList.toggle('on', on); }
+  const fs = f.toFixed(3);
+  if (fs !== ui.powF) { ui.powF = fs; key.style.setProperty('--pf', fs); }
+  const no = !!(ui.powNo && now < ui.powNo);
+  if (no !== ui.powNoOn) { ui.powNoOn = no; key.classList.toggle('no', no); }
 }
 function buildLive() {
   const el = $('rlive');
@@ -9171,6 +9260,7 @@ function frame(now) {
     pads[t].classList.toggle('hit', ui.flash[t] > now);
   }
   if (inPlugin) renderTransport();
+  powLive(now);
   drawOverview(now);
   westLive(now);
   modLive();
@@ -9427,7 +9517,7 @@ function wire() {
   $('mnext').addEventListener('click', () => { if (!ui.all) changeMachine(stepMachine(1)); });
   $('mid').addEventListener('click', () => { if (!ui.all) { ui.picker = !ui.picker; renderScreen(); } });
   $('mid').addEventListener('keydown', e => { if (e.key === 'Enter' && !ui.all) { ui.picker = !ui.picker; renderScreen(); } });
-  buildLenSpd(); buildLive(); buildPages(); buildMapKeys(); buildModRoutes();
+  buildLenSpd(); buildLive(); buildPow(); buildPages(); buildMapKeys(); buildModRoutes();
   $('projbtn').addEventListener('click', () => setProj(!ui.proj));
   $('tcopy').addEventListener('click', () => { copyTrack(); setProj(false); renderAll(); });
   armed($('tpaste'), 'Paste track', () => { pasteTrack(); setProj(false); renderAll(); });
@@ -9481,6 +9571,7 @@ function wire() {
     else if (e.key === 'r' || e.key === 'R') { if (!e.repeat) setRec(!ui.rec); }
     else if (e.key === 'k' || e.key === 'K') { if (!e.repeat) setKey(!ui.key); }
     else if (e.key === 'p' || e.key === 'P') { if (!e.repeat) setPtn(!ui.ptn); }
+    else if (e.key === 'x' || e.key === 'X') { if (!e.repeat) powFire(); }     // (v93: POW!)
   });
   document.addEventListener('pointerdown', e => {
     if (ui.picker && !$('machmod').contains(e.target)) { ui.picker = false; renderScreen(); }

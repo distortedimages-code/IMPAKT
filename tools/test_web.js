@@ -512,6 +512,36 @@ function testWav(bpm, bars, variant) {
           && w3.m === 2 && w3.x === 40 && w3.txt === 'LFO 40' && w3.wave === 1 && w3.free && /Hz$/.test(w3.rate) && w3.trig === 1 && w3.paths === 2
           && !w4.open && w4.loop !== 'none' && w4.qz !== 'none' && w4.exp === 'false', JSON.stringify({ w0, w1, w2, w3, w4 }));
       }
+      // v93: POW!: the red key beside WTF?!; its caret opens its settings in place of the looper and the scale (TURN, 1/32,
+      // 2 octaves, the next bar, 60 %; the run's shape drawn, its landing red), its choices kept; pressed while the
+      // sequence runs, the engine plays a run on the track shown (the key lit and filling, the track's hits), then rests
+      {
+        await page.locator('#powset').click();
+        const p0 = await page.evaluate(() => { const on = id => { const b = document.querySelector('#' + id + ' .on'); return b ? b.textContent : null; };
+          return { open: !document.getElementById('powbar').hidden, loop: getComputedStyle(document.getElementById('loopbar')).display, qz: getComputedStyle(document.getElementById('qz')).display,
+            exp: document.getElementById('powset').getAttribute('aria-expanded'), styl: on('pstyl'), rate: on('prate'), oct: on('prnge'), land: on('pland'),
+            verb: document.getElementById('pverbv').textContent, bars: document.querySelectorAll('#pwave rect').length, red: document.querySelectorAll('#pwave rect.l').length }; });
+        await page.locator('#pstyl [data-i="0"]').click(); await page.locator('#pland [data-i="2"]').click();
+        const p1 = await page.evaluate(() => { const I = window.__impakt, g = I.state.g, G = I.G; return { s: Math.floor(g[G.POWS] * 5), l: Math.floor(g[G.POWL] * 3), bars: document.querySelectorAll('#pwave rect').length }; });
+        await page.locator('#pstyl [data-i="2"]').click(); await page.locator('#pland [data-i="0"]').click();
+        await page.locator('#powx').click();
+        const p2 = await page.evaluate(() => ({ open: !document.getElementById('powbar').hidden, loop: getComputedStyle(document.getElementById('loopbar')).display }));
+        const wasRun = await page.evaluate(() => window.__impakt.ui.pos.run);
+        if (!wasRun) { await page.click('#play'); await page.waitForTimeout(400); }
+        const ti = await page.evaluate(() => window.__impakt.ui.t);
+        const h0 = await page.evaluate(t => window.__impakt.ui.pos.hits[t], ti);
+        await page.locator('#pow').dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+        await page.locator('#pow').dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
+        let p3 = null;
+        for (let k = 0; k < 20 && !(p3 && p3.on); k++) { await page.waitForTimeout(50); p3 = await page.evaluate(() => { const i = window.__impakt.ui.powI; return { on: !!(i && i[0] > 0.5), t: i ? i[1] : -1, n: i ? i[3] : 0, lit: document.getElementById('pow').classList.contains('on') }; }); }
+        let p4 = null;
+        for (let k = 0; k < 60 && !(p4 && !p4.on); k++) { await page.waitForTimeout(100); p4 = await page.evaluate(t => { const i = window.__impakt.ui.powI; return { on: !!(i && i[0] > 0.5), hits: window.__impakt.ui.pos.hits[t] }; }, ti); }
+        if (!wasRun) { await page.click('#play'); await page.waitForTimeout(200); }
+        ok('POW! (v93): its caret opens its settings in place of LOOP + SCALE (TURN, 1/32, 2 OCT, 1 BAR, 60 %, the run drawn), choices kept, × back; pressed while playing: a run on the track shown, the key lit, the track\'s hits, then it rests',
+          p0.open && p0.loop === 'none' && p0.qz === 'none' && p0.exp === 'true' && p0.styl === 'TURN' && p0.rate === '1/32' && p0.oct === '2' && p0.land === '1 BAR' && p0.verb === '60%' && p0.bars === 32 && p0.red === 1
+          && p1.s === 0 && p1.l === 2 && p1.bars === 32 && !p2.open && p2.loop !== 'none'
+          && p3 && p3.on && p3.t === ti && p3.n >= 1 && p3.lit && p4 && !p4.on && p4.hits - h0 >= p3.n, JSON.stringify({ p0, p1, p2, p3, p4, h0 }));
+      }
       // v90: the modulators M1..M4. The destinations as the engine's (sk_mod_dest), a fresh track's modulators as the
       // engine's defaults; MAP: tap M1 (it stays on, the banner), drag FREQ (a route, its ring), tap FREQ (turned over),
       // tap it twice (gone), OK; a TYPE chosen starts from its own settings (RANDOM, ENV); the routes beside the screen:
@@ -2566,6 +2596,19 @@ function testWav(bpm, bars, variant) {
       const sent = await pg.evaluate(() => { const G = window.__impakt.G; return [G.WTFM, G.WTFR, G.XRND].every(gi => window.__ops.some(o => o[0] === 'g' && o[1] === gi)); });
       await pg.locator('#wmodes [data-m="0"]').click(); await pg.locator('#wclose').click();
       ok('v89 plugin: WTF?! opens its row on the panel in one line (LIVE, LOOMND, LFO), its settings sent', [f0, f1, f2].every(f => f.open && f.inPanel && f.out === 0 && f.h <= 50) && sent, JSON.stringify({ f0, f1, f2, sent }));
+    }
+    // v93: POW! in the plugin: its key on the panel, its row in one line in place of LOOP + SCALE, a press sent
+    {
+      await pg.evaluate(() => { window.__impakt.setPTab('ms'); window.__impakt.renderAll(); window.__ops.length = 0; });
+      const kfit = await pg.evaluate(() => { const k = document.getElementById('powk').getBoundingClientRect(), a = document.querySelector('.app').getBoundingClientRect(); return k.width > 0 && k.right <= a.right + 0.5 && k.bottom <= a.bottom + 0.5; });
+      await pg.locator('#powset').click();
+      const pf = await pg.evaluate(() => { const b = document.getElementById('powbar').getBoundingClientRect(), a = document.querySelector('.app').getBoundingClientRect();
+        const kids = [...document.querySelectorAll('#powbar *')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect());
+        return { open: b.height > 0, h: Math.round(b.height / (a.width / 1280)), inPanel: b.left >= a.left && b.right <= a.right + 0.5 && b.bottom <= a.bottom + 0.5, out: kids.filter(k => k.right > b.right + 0.5 || k.left < b.left - 0.5 || k.bottom > b.bottom + 0.5).length }; });
+      await pg.locator('#pow').dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+      const sent = await pg.evaluate(() => window.__ops.some(o => o[0] === 'pow' && o[1] === window.__impakt.ui.t));
+      await pg.locator('#powx').click();
+      ok('v93 plugin: POW! on the panel, its row in one line in place of LOOP + SCALE, a press sent', kfit && pf.open && pf.inPanel && pf.out === 0 && pf.h <= 50 && sent, JSON.stringify({ kfit, pf, sent }));
     }
     // KEY: the trig keys as a keyboard: on T1 (on the scale, C minor) 16 notes of the scale; on T3 (off the scale) a
     // piano octave; a key plays the note; with REC while running, the note goes on the playing step (trig + NOTE p-lock)

@@ -340,6 +340,12 @@ l'accord du moment.
     retourne la moitié.
 - **RPAN**, **RTUN** et **RDEC** (rangée TRIG, page MORE) tirent le pan, la hauteur et le decay de chaque coup.
 
+**POW!** (la touche rouge à côté de WTF?!, ou **X** au clavier) : la piste affichée joue une montée qui finit pile
+sur la prochaine mesure, la note la plus aiguë sur le premier temps. Appuyée tôt, la montée est longue ; tard, très
+courte. Elle part du grave et monte en crescendo, toujours dans la gamme, et gonfle la reverb pour que la dernière note
+résonne. Sa petite flèche ouvre ses réglages : l'ornement (**ARP**, **RUN**, **TURN**, **TRIL**, **OCT**), la vitesse des
+notes, l'étendue en octaves, où elle arrive (1, 2 ou 4 mesures) et la dose de reverb.
+
 ![WTF?! sur seize coups : LIVE, LOOMND à gauche (une boucle de 4), LOOMND à droite, LFO](fig/wtf.svg)
 
 _Seize coups d'une piste marquée **r**. **LIVE** et **LOOMND** à droite tirent un nouvel écart à chaque coup ;

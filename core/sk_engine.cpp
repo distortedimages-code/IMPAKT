@@ -247,6 +247,7 @@ static inline double floord (double x) { return __builtin_floor (x); }
 static inline double minf_d (double a, double b) { return a < b ? a : b; }
 static inline double maxd_ (double a, double b) { return a > b ? a : b; }
 static inline double absd (double x)   { return x < 0.0 ? -x : x; }
+static inline double clampd_ (double x, double a, double b) { return x < a ? a : (x > b ? b : x); }
 // triangle wavefolder (period 4, |y| <= 1, identity on [-1, 1]) and its antiderivative (ADAA)
 static inline float triFold (float x)
 {
@@ -462,6 +463,8 @@ void Engine::init (float sampleRate, int liteMode)
     g[G_WTFM] = 0.5f / WTF_MODES; g[G_WTFL] = 9.5f / WTF_LENS; g[G_WTFS] = 0.0f; g[G_WTFW] = 0.5f / WTF_WAVES;
     g[G_WTFR] = 7.5f / WTF_SYNCS; g[G_WTFY] = 0.25f; g[G_WTFT] = 0.5f / WTF_TRIGS; g[G_WTFP] = 0.5f;
     wtfPh = 0.0; wtfRate = 0.0; for (float& w : wtfVal) w = 0.0f; wtfMode = 0; wtfWave = 0; wtfTrig = 0; wtfSpr = 0.5f;
+    // v93: POW! in TURN, 1/32, over two octaves, landing on the next bar, swelling into the reverb up to 60 %
+    g[G_POWS] = 2.5f / POW_STYLES; g[G_POWR] = 2.5f / POW_RATES; g[G_POWG] = 1.5f / POW_RANGES; g[G_POWL] = 0.5f / POW_LANDS; g[G_POWV] = 0.6f;
     g[G_OOUT] = 0.5f; g[G_OMIX] = 1.0f;
     g[G_RVON] = g[G_DLON] = g[G_DCON] = g[G_MXON] = 1.0f;
     // v68: the CHORUS on mode 2, its input in stereo, its level at 80 %, on; the PHASER's generators 0.6 and 1 Hz sines,
@@ -838,6 +841,89 @@ double Engine::samplesPerStep (const Track& t) const
 
 // ----------------------------------------------------------------- triggering
 
+
+// ----------------------------------------------------------------- POW! (v93)
+// A run on a track that climbs to the next bar (or the next 2, 4 bars: LAND) on the song's grid: its notes every RATE
+// from the first one on that grid after the press to the landing, on the downbeat; pressed early, long, pressed late,
+// short. It climbs RNGE octaves, from half of them under the track's pitch, always in the scale (the quantiser's notes;
+// with no scale, a minor pentatonic on the track's pitch), its ornament (STYL) on the way: ARP (a triad of the scale on
+// each step, broken), RUN (the scale), TURN (two up, one back), TRIL (the note over it in turn, climbing every other
+// note), OCT (an octave under in turn); louder as it climbs, the landing at full velocity. The track's own trigs rest
+// while it plays (the landing takes the downbeat's). Stopped, it runs LAND from the press. An FX track has no pitch to
+// climb: nothing
+void Engine::powStart (int ti)
+{
+    if (ti < 0 || ti >= NUM_TRACKS) return;
+    Track& tk = tr[ti];
+    const int m = machineOf (tk.p[P_MACH]);
+    if (fxMachine (m)) return;
+    const int style = idxOf (g[G_POWS], POW_STYLES), R = 1 + idxOf (g[G_POWG], POW_RANGES);
+    const double r16 = (double) POW_RATE16[idxOf (g[G_POWR], POW_RATES)], L = (double) POW_LAND16[idxOf (g[G_POWL], POW_LANDS)];
+    const double inc = (double) bpm / 60.0 * 4.0 / (double) sr;           // 16ths a sample
+    const double t0 = sampleClock;
+    double tEnd; int K;                                                    // the landing (a sample); the notes before it
+    if (running)
+    {
+        const double p = pos16, E = (floord (p / L + 1e-9) + 1.0) * L;
+        tEnd = clockAnchor + (E - posAnchor) / inc;
+        K = (int) __builtin_ceil ((E - p) / r16 - 1e-6) - 1;
+    }
+    else { tEnd = t0 + L / inc; K = (int) (L / r16 + 0.5); }
+    K = K < 0 ? 0 : (K > POW_MAX - 1 ? POW_MAX - 1 : K);
+    const int N = K + 1;
+    // the scale's notes (MIDI) around the track's pitch: where the run starts (R/2 octaves under it), where it lands
+    const float base = BASE_HZ[m] > 0.0f ? BASE_HZ[m] : 65.41f;
+    const float m0 = 69.0f + 12.0f * log2f_ (base * (1.0f / 440.0f)) + (tk.p[P_TUNE] - 0.5f) * 48.0f;
+    const int r0 = (int) floorf_ (m0 + 0.5f);
+    u32 mask = quantMask() & 0xFFFu;
+    const bool own = mask == 0u;
+    if (own) { const int pc = ((r0 % 12) + 12) % 12; const int IV[5] = { 0, 3, 5, 7, 10 }; for (int iv : IV) mask |= 1u << ((pc + iv) % 12); }
+    int S = 0; for (int b = 0; b < 12; ++b) S += (int) ((mask >> b) & 1u);
+    int sc[128], ns = 0;
+    for (int x = r0 - 48; x <= r0 + 60 && ns < 128; ++x) if ((mask >> (((x % 12) + 12) % 12)) & 1u) sc[ns++] = x;
+    const float from = m0 - 12.0f * (float) (R / 2);
+    int dS = 0; for (int k = 1; k < ns; ++k) if (absf ((float) sc[k] - from) < absf ((float) sc[dS] - from)) dS = k;
+    const int dE = mini (ns - 1, dS + R * S);
+    for (int k = 0; k < N; ++k)
+    {
+        const float u = N > 1 ? (float) k / (float) (N - 1) : 1.0f, p = (float) dS + (float) (dE - dS) * u;
+        int d;
+        switch (style)
+        {
+            case 0:  { const float q = (float) dS + (float) maxi (0, dE - 4 - dS) * u; d = (int) floorf_ (q + 0.5f) + 2 * (k % 3); break; }   // (a triad on the way, its top on the path's end)
+            case 1:  d = (int) floorf_ (p + 0.5f); break;
+            case 2:  d = (int) floorf_ (p + ((k & 1) ? 1.5f : 0.0f) + 0.5f); break;
+            case 3:  d = dS + 2 * (int) floorf_ ((p - (float) dS) * 0.5f) + (k & 1); break;          // (on every other note: the trill shows)
+            default: d = (int) floorf_ (p + 0.5f) - ((k & 1) ? S : 0); break;
+        }
+        if (k == N - 1) d = dE;
+        d = d < 0 ? 0 : (d > dE ? dE : d);
+        // (in a scale: its notes themselves; on its own pentatonic: from the track's pitch, its tuning kept)
+        pw.semis[k] = own ? (float) (sc[d] - r0) : (float) sc[d] - m0;
+    }
+    pw.on = 1; pw.t = ti; pw.i = 0; pw.n = N; pw.ran = running;
+    pw.tStart = t0; pw.tEnd = tEnd; pw.dt = r16 / inc;
+    pw.peak = g[G_POWV]; pw.tail = 1; pw.tt = ti;
+    tk.rtLeft = 0;
+}
+void Engine::powFire()
+{
+    Track& tk = tr[pw.t];
+    const int k = pw.i, last = k == pw.n - 1;
+    const float u = pw.n > 1 ? (float) k / (float) (pw.n - 1) : 1.0f;
+    const float vel = lock (tk, -1, P_VEL) * (last ? 1.0f : 0.3f + 0.7f * powf_ (u, 1.4f));
+    const float hold = last ? lock (tk, -1, P_GATE) * 8.0f * (float) (samplesPerStep (tk) / sr) : 0.9f * (float) (pw.dt / sr);
+    startVoice (tk, pw.t, NOLOCK, -1, vel, pw.semis[k], hold);
+    tk.hitCount++;
+    if (++pw.i >= pw.n) { pw.on = 0; pw.landAt = now; }
+}
+// for the page: playing, the track, the notes played, how many, how far to the landing (0 .. 1)
+void Engine::powInfo (float* out) const
+{
+    for (int k = 0; k < POW_INFO; ++k) out[k] = 0.0f;
+    out[0] = (float) pw.on; out[1] = (float) pw.t; out[2] = (float) pw.i; out[3] = (float) pw.n;
+    out[4] = pw.on && pw.tEnd > pw.tStart ? clampf ((float) ((sampleClock - pw.tStart) / (pw.tEnd - pw.tStart)), 0.0f, 1.0f) : 0.0f;
+}
 
 void Engine::triggerTrack (int ti, int step, float velMul, int isRetrig)
 {
@@ -3571,7 +3657,7 @@ void Engine::trackPost (Track& t, int ti, int n)
     // pan and sends: from where the last chunk left them to where they are now, sample by sample
     const float th = panP * 0.25f;
     const float gl = cos2pi (th) * 1.41421f, gr = sin2pi (th) * 1.41421f;
-    const float sd = P[P_DLY], srv = P[P_REV];
+    const float sd = P[P_DLY], srv = minf (1.0f, P[P_REV] + t.powRev);     // (v93: POW!'s swell)
     const bool fresh = ! t.smOk;
     const float gl0 = fresh ? gl : t.smGl, gr0 = fresh ? gr : t.smGr, sd0 = fresh ? sd : t.smSd, rv0 = fresh ? srv : t.smRv;
     if (fresh) { t.smGl1 = gl; t.smGr1 = gr; t.smSd1 = sd; t.smRv1 = srv; }
@@ -4286,6 +4372,18 @@ void Engine::process (float* L, float* R, int n, const HostTime* ht)
             tr[t].rdStep = -1; tr[t].rdSub = 0;
         }
     if (! running) for (int t = 0; t < NUM_TRACKS; ++t) { tr[t].rtLeft = 0; tr[t].curStep = -1; }
+    // v93: POW!: a run started with the transport running stops with it; its swell (the track's REV send raised toward
+    // VERB by the cube of how far it has climbed, held a bar after it lands, back over a bar)
+    if (pw.on && pw.ran && ! running) { pw.on = 0; pw.landAt = sampleClock; }
+    for (int t = 0; t < NUM_TRACKS; ++t) tr[t].powRev = 0.0f;
+    if (pw.tail)
+    {
+        const double bar = (double) sr * 240.0 / (double) bpm;
+        float a = 0.0f;
+        if (pw.on) { const double u = pw.tEnd > pw.tStart ? clampd_ ((sampleClock - pw.tStart) / (pw.tEnd - pw.tStart), 0.0, 1.0) : 1.0; a = pw.peak * (float) (u * u * u); }
+        else { const double since = sampleClock - pw.landAt; a = since < bar ? pw.peak : (since < 2.0 * bar ? pw.peak * (float) (2.0 - since / bar) : 0.0f); if (since >= 2.0 * bar) pw.tail = 0; }
+        tr[pw.tt].powRev = a;
+    }
     // a stop (the transport, the host's) or a mute: the notes held until their next trig let go (HOLD, GATE off)
     for (int t = 0; t < NUM_TRACKS; ++t)
         if (! running || tr[t].mute)
@@ -4460,6 +4558,7 @@ void Engine::process (float* L, float* R, int n, const HostTime* ht)
                 int o = ro <= (double) cur ? cur : (int) floord (ro);
                 if (o < next) next = o;
             }
+        if (pw.on) { const double ro = powNext() - blockStart; const int o = ro <= (double) cur ? cur : (int) floord (ro); if (o < next) next = o; }
         if (next > cur) { renderSegment (next - cur, L + cur, R + cur); cur = next; }
         now = blockStart + cur;
         if (cur >= n) break;
@@ -4467,7 +4566,7 @@ void Engine::process (float* L, float* R, int n, const HostTime* ht)
         {
             if (ev[ei].kind == 1) ramStart (ev[ei].t, ev[ei].step);      // a REC trig
             else if (ev[ei].kind == 3) triglessStep (ev[ei].t, ev[ei].step);   // a lock-only step
-            else { tr[ev[ei].t].bAbs = ev[ei].abs; triggerTrack (ev[ei].t, ev[ei].step, 1.0f, 0); }
+            else if (! (pw.on && ev[ei].t == pw.t)) { tr[ev[ei].t].bAbs = ev[ei].abs; triggerTrack (ev[ei].t, ev[ei].step, 1.0f, 0); }   // (v93: a run plays: its track's trigs rest)
             ++ei;
         }
         for (int ti = 0; ti < NUM_TRACKS; ++ti)
@@ -4490,9 +4589,10 @@ void Engine::process (float* L, float* R, int n, const HostTime* ht)
                 // RCRV: the next gap (the same ratio each time; even: the rate's gap, exactly)
                 if (t.rtRatio != 1.0) { t.rtScale *= t.rtRatio; t.rtInterval = maxd_ (t.rtBase * t.rtScale, 16.0); }
                 t.rtNext += t.rtInterval;
-                if (! t.mute) triggerTrack (ti, t.rtStep, gain, 1);
+                if (! t.mute && ! (pw.on && pw.t == ti)) triggerTrack (ti, t.rtStep, gain, 1);
             }
         }
+        while (pw.on && powNext() - blockStart < (double) cur + 1.0) powFire();
     }
 
     sampleClock = blockStart + n;
