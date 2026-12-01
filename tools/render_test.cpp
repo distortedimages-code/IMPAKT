@@ -4946,6 +4946,7 @@ static int epromtest()
     float sd[NUM_SIDES]; machineSideDefaults (M_EPROM, sd);
     float af[6]; machineAFDefaults (M_EPROM, af);
     float info[EP_INFO];
+    std::function<void (int)> hook;     // (v92: called after each block with the screen's info, while set)
     // a held note on track 1 (DEC at its top), its settings, its NOTE; DRFT 0 (the measures want the VCO steady)
     auto ep = [&] (double secs, float note, const std::function<void ()>& set) {
         e->init (48000.f, 1);
@@ -4960,7 +4961,11 @@ static int epromtest()
         e->audition (0, 1.0f, note);
         std::vector<float> L; std::vector<float> l (128), r (128);
         const int blocks = (int) (secs * 48000 / 128);
-        for (int b = 0; b < blocks; ++b) { e->process (l.data(), r.data(), 128, nullptr); for (int i = 0; i < 128; ++i) L.push_back (0.5f * (l[i] + r[i])); }
+        for (int b = 0; b < blocks; ++b)
+        {
+            e->process (l.data(), r.data(), 128, nullptr); for (int i = 0; i < 128; ++i) L.push_back (0.5f * (l[i] + r[i]));
+            if (hook) { e->epromInfo (0, info); hook (b); }
+        }
         e->epromInfo (0, info);
         return L; };
     const double C2 = 65.41;
@@ -5004,6 +5009,51 @@ static int epromtest()
         const double sub = db (toneAmp (u, 9600, 48000, C2) / toneAmp (u, 9600, 48000, 2 * C2));
         check (sub > -6.0, "EPROM SUB 80 %: a square an octave under the note (its level against the note's, dB)", sub);
     }
+    // v92: the SCAN (S15 PATH, S16 SPAN, S17 MODE, S18 TIME, S19 LOCK, S20 TRIG, S21 MRPH): the address the screen shows
+    // as it moves; the waves either side crossfaded; the carry through the whole ROM
+    {
+        auto wavesSeen = [&] (double secs, const std::function<void ()>& set) {
+            std::vector<int> w; hook = [&] (int) { const int x = (int) (info[1] * 64 + info[2] * 8 + info[3]); if (w.empty() || w.back() != x) w.push_back (x); };
+            ep (secs, 12.0f, set); hook = nullptr; return w; };
+        // SAW along C, +7 over 1 s, from C0: C counts 0 .. 7, one wave at a time, then again
+        const auto w = wavesSeen (1.4, [&] () { e->setParam (0, S (15), 0.1f); e->setParam (0, S (16), 1.0f); e->setParam (0, S (17), 4.5f / 6.0f);
+                                                e->setParam (0, S (18), logf (1.0f / 0.005f) / logf (2000.0f)); e->setParam (0, P_C, 0.5f / 8.0f); });
+        bool up = w.size() >= 9; for (size_t k = 0; up && k < 8; ++k) up = w[k] == 16 + (int) k;    // (A0 B2: waves 16 .. 23)
+        printf ("INFO EPROM SCAN SAW along C: %d waves seen:", (int) w.size()); for (int x : w) printf (" %d", x); printf ("\n");
+        check (up && w[8] == 16, "EPROM SCAN SAW along C, +7 over 1 s: C counts 0 .. 7, then starts again (waves seen)", (double) w.size());
+        // ENV along B, -2: from two waves down back to the address
+        const auto we = wavesSeen (1.0, [&] () { e->setParam (0, S (15), 1.5f / 5.0f); e->setParam (0, S (16), 0.5f - 2.0f / 14.0f); e->setParam (0, S (17), 1.5f / 6.0f);
+                                                 e->setParam (0, S (18), logf (0.4f / 0.005f) / logf (2000.0f)); });
+        check (we.size() == 3 && we[0] == 0 && we[1] == 8 && we[2] == 16, "EPROM SCAN ENV along B, -2: B0, B1, then back on B2 (waves seen)", (double) we.size());
+        // RND through a family (BC, +63), a new place every 1/16 on the tempo (120 BPM: 125 ms), running on: some ten
+        // waves in 1.2 s, all of the family
+        const auto wr = wavesSeen (1.2, [&] () { e->setGlobal (G_BPM, 120.0f); e->setParam (0, S (15), 3.5f / 5.0f); e->setParam (0, S (16), 1.0f); e->setParam (0, S (17), 5.5f / 6.0f);
+                                                 e->setParam (0, S (18), 0.5f / 14.0f); e->setParam (0, S (19), 0.75f); e->setParam (0, S (20), 0.75f); });
+        bool fam = true; for (int x : wr) fam = fam && x < 64;
+        printf ("INFO EPROM SCAN RND BC +63, 1/16 at 120, RUN: %d waves in 1.2 s\n", (int) wr.size());
+        check (wr.size() >= 7 && wr.size() <= 11 && fam, "EPROM SCAN RND along BC, a new place each 1/16 (120 BPM), running on: waves in 1.2 s, all BASIC", (double) wr.size());
+        // POS along ABC, +1.5 from A0 B7 C7: the carry, A1 B0 C0
+        ep (0.2, 12.0f, [&] () { e->setParam (0, P_B, 7.5f / 8.0f); e->setParam (0, P_C, 7.5f / 8.0f); e->setParam (0, S (15), 0.9f);
+                                 e->setParam (0, S (16), 0.5f + 1.5f / 1022.0f); e->setParam (0, S (17), 0.5f / 6.0f); });
+        check (info[1] == 1.0f && info[2] == 0.0f && info[3] == 0.0f && fabs (info[11] - 1.5) < 0.01, "EPROM SCAN POS along ABC, +1.5 from 077: the carry, 100 (its offset)", info[11]);
+        // MRPH: half way from SQR (B3, no even harmonics) to P25 (B4, its 2nd at -3 dB): crossfaded, the 2nd comes up;
+        // the lines jumping (MRPH 0): the square alone
+        auto h2At = [&] (float mr) {
+            const auto s = ep (1.0, 12.0f, [&] () { e->setParam (0, P_B, 3.5f / 8.0f); e->setParam (0, S (15), 1.5f / 5.0f); e->setParam (0, S (16), 0.5f + 0.5f / 14.0f);
+                                                    e->setParam (0, S (17), 0.5f / 6.0f); e->setParam (0, S (21), mr); });
+            return db (toneAmp (s, 9600, 48000, 4 * C2) / toneAmp (s, 9600, 48000, 2 * C2)); };
+        const double hm = h2At (1.0f), hj = h2At (0.0f);
+        printf ("INFO EPROM SCAN MRPH half way SQR / P25: 2nd harmonic %.1f dB (crossfaded), %.1f dB (jumping)\n", hm, hj);
+        check (hm > -20.0 && hj < -30.0, "EPROM SCAN MRPH: half way from SQR to P25, the 2nd comes up (dB); JUMP: the square's none", hm);
+    }
+    // v92: TZ, linear FM through zero: deep (FM 80 %, FMR 1) the pitch stays the note's (the counter back as far as on),
+    // on its harmonics; LIN stalls, its mean pitch rises, off the note's harmonics
+    {
+        auto fm = [&] (int t) { return ep (1.0, 12.0f, [&] () { e->setParam (0, P_E, 0.8f); e->setParam (0, S (1), 2.5f / 12.0f); e->setParam (0, S (2), ((float) t + 0.5f) / 3.0f); e->setParam (0, P_B, 0.5f / 8.0f); }); };
+        const double tz = offHarm (fm (2), 12000, 2 * C2), ln = offHarm (fm (1), 12000, 2 * C2);
+        printf ("INFO EPROM FM 80 %% on a sine, FMR 1: off the note's harmonics TZ %.1f dB, LIN %.1f dB\n", tz, ln);
+        check (tz < -50.0 && ln > tz + 15.0, "EPROM FM TZ: through zero, deep, on the note's harmonics (dB); LIN off them", tz);
+    }
     // PERC KICK played on 4.09 Hz (TUNE and NOTE at their bottom): a hit every 0.245 s
     {
         const auto s = ep (1.5, -24.0f, [&] () { e->setParam (0, P_TUNE, 0.0f); e->setParam (0, P_A, 7.5f / 8.0f); e->setParam (0, P_B, 0.5f / 8.0f); e->setParam (0, P_C, 3.5f / 8.0f); });
@@ -5022,11 +5072,13 @@ static int epromtest()
             const auto s = ep (0.08, 12.0f + (float) (w % 5) * 9.0f, [&] () {
                 e->setParam (0, P_A, ((float) (w / 64) + 0.5f) / 8.0f); e->setParam (0, P_B, ((float) ((w / 8) % 8) + 0.5f) / 8.0f); e->setParam (0, P_C, ((float) (w % 8) + 0.5f) / 8.0f);
                 if (mode == 1) { e->setParam (0, P_D, 1.0f); e->setParam (0, S (3), 1.0f); }
-                if (mode == 2) { e->setParam (0, P_E, 1.0f); e->setParam (0, S (2), 0.75f); e->setParam (0, S (1), 1.0f); }
+                if (mode == 2) { e->setParam (0, P_E, 1.0f); e->setParam (0, S (2), w % 8 < 4 ? 0.5f : 0.9f); e->setParam (0, S (1), 1.0f); e->setParam (0, S (12), 1.0f); e->setParam (0, P_D, 0.5f); }
+                if (mode == 0) { e->setParam (0, S (15), 0.9f); e->setParam (0, S (16), w % 2 ? 0.0f : 1.0f); e->setParam (0, S (17), ((float) (w % 6) + 0.5f) / 6.0f);
+                                 e->setParam (0, S (18), 0.1f); e->setParam (0, S (21), 0.5f); e->setParam (0, S (20), 0.75f); }
                 if (mode == 3) { e->setParam (0, S (9), 1.0f); e->setParam (0, S (13), 1.0f); e->setParam (0, S (12), 1.0f); e->setParam (0, S (7), 1.0f); } });
             for (float v : s) { if (! std::isfinite (v)) bad = true; pk = std::max (pk, (double) fabs (v)); }
         }
-        check (! bad && pk < 1.5, "EPROM: every third wave of the ROM, SYNC and its sweep at their top, LIN FM stalling, one bit, the ladder off: finite (peak)", pk);
+        check (! bad && pk < 1.5, "EPROM: every third wave, SYNC and its sweep at their top, LIN / TZ FM with SUB and SYNC, fast scans, one bit: finite (peak)", pk);
     }
     // its cost against CUBE's: one held voice, 10 s
     {

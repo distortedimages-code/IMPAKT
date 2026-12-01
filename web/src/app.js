@@ -653,11 +653,11 @@ const MACH = [
   // EPROM (v91, core/sk_eprom): an analogue VCO clocking an 8-bit ROM of 512 waves, no processor between them. A B C the
   // address (A the family: BASIC PULSE HARM VOX RAND LOGIC FM PERC; B and C the wave in it: epromMeta names them), SYNC
   // (OFF, or the VCO at x1 .. x8 the note, the counter sent back to 0 by the note), FM (from a sine at FMR x the note),
-  // SIDE (MAIN, VCO, ROM). DEC 10 ms .. 4 s, HOLD at its top. sd: its side places (core machineSideDefaults)
+  // SIDE (MAIN, VCO, ROM, v92: SCAN). DEC 10 ms .. 4 s, HOLD at its top. sd: its side places (core machineSideDefaults)
   { id: 'EPROM', long: '8-BIT ROM · ANALOG VCO CLOCK · BIT TAPS', p: [k('A', fL(EP_FAM), 8), k('B', fU, 8), k('C', fU, 8),
-      Object.assign(k('SYNC', v => v < 0.02 ? 'OFF' : '×' + (1 + 7 * (v - 0.02) / 0.98).toFixed(2)), { sc: ['OFF', '×8'] }), k('FM', fOff(fPct)), k('SIDE', fL(['MAIN', 'VCO', 'ROM']), 3)],
-    d: [.5, .55, mid(0, 8), mid(2, 8), mid(0, 8), 0, 0, mid(0, 3)],
-    sd: [mid(2, 12), mid(0, 2), 0, .53, .5, .4357, .2, mid(0, 6), mid(0, 8), mid(0, 9), .5, 0, 0, 1] },
+      Object.assign(k('SYNC', v => v < 0.02 ? 'OFF' : '×' + (1 + 7 * (v - 0.02) / 0.98).toFixed(2)), { sc: ['OFF', '×8'] }), k('FM', fOff(fPct)), k('SIDE', fL(['MAIN', 'VCO', 'ROM', 'SCAN']), 4)],
+    d: [.5, .55, mid(0, 8), mid(2, 8), mid(0, 8), 0, 0, mid(0, 4)],
+    sd: [mid(2, 12), mid(0, 3), 0, .53, .5, .4357, .2, mid(0, 6), mid(0, 8), mid(0, 9), .5, 0, 0, 1, mid(0, 5), .5, mid(1, 6), .53867, mid(0, 2), mid(0, 2), 0] },
 ];
 const MACRO_M = 26;
 // MACRO models: the 16 of the first Plaits, then the 8 of version 1.2; what HARMONICS / TIMBRE / MORPH do in each
@@ -1408,19 +1408,31 @@ SIDE_META[CUBE_M] = [
   k('BITS', fL(['OFF', '12', '10', '8', '6', '4']), 6)];
 SIDE_META[CUBE_M][8].sc = ['5ms', '4s']; SIDE_META[CUBE_M][10].sc = ['2ms', '1s'];
 SIDE_N[CUBE_M] = 3; SIDE3.add(CUBE_M); SIDE_OWN[CUBE_M] = SP(14);
-// v91: EPROM's sides: VCO (the modulator's ratio, EXP or LIN; the sweep on SYNC, STIM; the pitch envelope, PTIM; DRFT,
-// the analogue core's wander, jitter and fall at the top) and ROM (STEP, the counter's length; BITS, the data lines the
-// converter hears; TAP, one data line alone, TMIX its share; SUB; DAC, the ladder mismatched; TONE, its RC)
-SIDE_PAGES[EPROM_M] = [{ id: 'SYN', side: 'VCO', ps: [...SP(7), P.F] }, { id: 'SYN', side: 'ROM', ps: [...SP(14).slice(7), P.F] }];
+// v91: EPROM's sides: VCO (the modulator's ratio, EXP or LIN, v92: or TZ, through zero; the sweep on SYNC, STIM; the
+// pitch envelope, PTIM; DRFT, the analogue core's wander, jitter and fall at the top), ROM (STEP, the counter's length;
+// BITS, the data lines the converter hears; TAP, one data line alone, TMIX its share; SUB; DAC, the ladder mismatched;
+// TONE, its RC) and (v92) SCAN (the address moved while the note sounds: PATH, C B A each wrapping, BC a family, ABC the
+// whole ROM; SPAN, how far either way, in waves: epromMeta, as PATH says; MODE, POS (SPAN a place, for the modulators),
+// ENV RAMP TRI SAW RND; TIME, or a length on the tempo (LOCK); TRIG, from each hit or running on; MRPH, JUMP: the lines
+// jump from a wave to the next, up to a crossfade over the whole step)
+const EP_PATHS = ['C', 'B', 'A', 'BC', 'ABC'], EP_PATHN = [8, 8, 8, 64, 512], EP_MODES = ['POS', 'ENV', 'RAMP', 'TRI', 'SAW', 'RND'];
+const epSpanW = (v, path) => (v - 0.5) * 2 * (EP_PATHN[path] - 1);
+const fEpSpan = (path, pos) => v => { const w = epSpanW(v, path), r = pos ? Math.round(w * 10) / 10 : Math.round(w); return r === 0 ? 'OFF' : (r > 0 ? '+' : '−') + Math.abs(r); };
+const fEpTime = tempo => v => tempo ? WTF_SYNC_L[idx(v, WTF_SYNC.length)] : fTime(0.005 * Math.pow(2000, v));
+SIDE_PAGES[EPROM_M] = [{ id: 'SYN', side: 'VCO', ps: [...SP(7), P.F] }, { id: 'SYN', side: 'ROM', ps: [...SP(14).slice(7), P.F] },
+  { id: 'SYN', side: 'SCAN', ps: [...SP(21).slice(14), P.F] }];
 SIDE_META[EPROM_M] = [
-  k('FMR', fL(['¼', '½', '1', '1½', '2', '2½', '3', '4', '5', '6', '7', '8']), 12), k('FMT', fL(['EXP', 'LIN']), 2),
+  k('FMR', fL(['¼', '½', '1', '1½', '2', '2½', '3', '4', '5', '6', '7', '8']), 12), k('FMT', fL(['EXP', 'LIN', 'TZ']), 3),
   Object.assign(k('SWEP', fOff(v => '+' + (12 * v * v).toFixed(1))), { sc: ['OFF', '+12'] }), Object.assign(k('STIM', v => fTime(0.005 * Math.pow(400, v))), { sc: ['5ms', '2s'] }),
   Object.assign(k('PENV', fCubePe), { bip: true, sc: ['−48', '+48', 'OFF'] }), Object.assign(k('PTIM', v => fTime(0.002 * Math.pow(500, v))), { sc: ['2ms', '1s'] }),
   k('DRFT', fOff(fPct)),
   k('STEP', fL(['256', '128', '64', '32', '16', '8']), 6), k('BITS', fL(['8', '7', '6', '5', '4', '3', '2', '1']), 8),
   k('TAP', fL(['OFF', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2', 'D1', 'D0']), 9), k('TMIX', fPct), k('SUB', fOff(fPct)), k('DAC', fOff(fPct)),
-  Object.assign(k('TONE', v => v >= 0.995 ? 'OPEN' : fKHz(400 * Math.pow(2, v * 5.6))), { sc: ['400', 'OPEN'] })];
-SIDE_N[EPROM_M] = 3; SIDE3.add(EPROM_M); SIDE_OWN[EPROM_M] = SP(14);
+  Object.assign(k('TONE', v => v >= 0.995 ? 'OPEN' : fKHz(400 * Math.pow(2, v * 5.6))), { sc: ['400', 'OPEN'] }),
+  k('PATH', fL(EP_PATHS), 5), Object.assign(k('SPAN', fEpSpan(0, false)), { bip: true, sc: ['−7', '+7', 'OFF'] }), k('MODE', fL(EP_MODES), 6),
+  Object.assign(k('TIME', fEpTime(false)), { sc: ['5ms', '10s'] }), k('LOCK', fL(['FREE', 'TEMPO']), 2), k('TRIG', fL(['HIT', 'RUN']), 2),
+  Object.assign(k('MRPH', v => v < 0.005 ? 'JUMP' : fPct(v)), { sc: ['JUMP', 'FULL'] })];
+SIDE_N[EPROM_M] = 4; SIDE3.add(EPROM_M); SIDE_OWN[EPROM_M] = SP(21);
 // v81: HOWL's pages (core/sk_howl.h): STRING (the pick, the damping, the strings ringing each other, v82: the pickups'
 // hum, the feedback's bloom, the drift, the arm), AMP (the preamp, the fuzz, the tone stack's TONE BASS MID, the power
 // stage's sag, the level) and (v82) LOOP: the feedback's own controls (the air's length, a micro-delay gliding when
@@ -1666,11 +1678,17 @@ function cubeMeta(t, p) {
   const user = idx(t === ui.t ? shownValue(P.S7).v : state.tracks[t].p[P.S7], 2) === 1;
   return k('Z', v => { const z = v * 7, i = Math.round(z); return Math.abs(z - i) < 0.05 ? cubeBankLabel(i, user) : (1 + z).toFixed(1); });
 }
-// v91: EPROM: B and C named in A's family (as the track shows them: its locks on the step being edited), DEC as CUBE's
+// v91: EPROM: B and C named in A's family (as the track shows them: its locks on the step being edited), DEC as CUBE's;
+// v92: SPAN in waves along PATH (POS: to a tenth, a place between two waves), TIME in seconds or on the tempo (LOCK)
 function epromMeta(t, p) {
   if (p === P.DEC) return CUBE_DEC;
-  if (p !== P.B && p !== P.C) return null;
   const sv = q => t === ui.t ? shownValue(q).v : state.tracks[t].p[q];
+  if (p === P.S16) {
+    const path = idx(sv(P.S15), 5), n = EP_PATHN[path] - 1;
+    return Object.assign(k('SPAN', fEpSpan(path, idx(sv(P.S17), 6) === 0)), { bip: true, sc: ['−' + n, '+' + n, 'OFF'] });
+  }
+  if (p === P.S18) { const tempo = idx(sv(P.S19), 2) === 1; return Object.assign(k('TIME', fEpTime(tempo), tempo ? WTF_SYNC.length : undefined), { sc: tempo ? ['1/16', '16BAR'] : ['5ms', '10s'] }); }
+  if (p !== P.B && p !== P.C) return null;
   const a = idx(sv(P.A), 8), b = idx(sv(P.B), 8);
   return p === P.B ? k('B', v => epName(a, 'b', idx(v, 8), 0), 8) : k('C', v => epName(a, 'c', b, idx(v, 8)), 8);
 }
@@ -2203,7 +2221,33 @@ function migrate(s) {
   if (r && !r.v82) toV82(r);
   if (r && !r.v83) toV83(r);
   if (r && !r.v90) toV90(r);
+  if (r && !r.v92) toV92(r);
   return r;
+}
+// v92: EPROM's FMT (EXP / LIN, now EXP / LIN / TZ) and SIDE (three sides, now four) onto their new steps; its SCAN places
+// (S15 .. S21: what another machine left there in 0.91) at their defaults, the scan off; on the tracks, the steps that
+// lock onto EPROM and every pattern
+function v92Places(o, isLock) {
+  const sd = MACH[EPROM_M].sd;
+  if (!isLock) for (let q = 14; q < 21; q++) o[SQ(q)] = sd[q];
+  if (P.S2 in o) o[P.S2] = mid(idx(o[P.S2], 2), 3);
+  if (P.F in o) o[P.F] = mid(idx(o[P.F], 3), 4);
+}
+function v92Track(t) {
+  const m = mof(t.p[P.MACH]);
+  if (m === EPROM_M) v92Places(t.p, false);
+  for (const st of t.steps || []) {
+    const l = st && st.l; if (!l) continue;
+    const onto = P.MACH in l;
+    if ((onto ? mof(l[P.MACH]) : m) !== EPROM_M) continue;
+    if (onto && m !== EPROM_M) { for (let q = 14; q < 21; q++) if (!(SQ(q) in l)) l[SQ(q)] = MACH[EPROM_M].sd[q]; }
+    v92Places(l, true);
+  }
+}
+function toV92(s) {
+  for (const t of s.tracks) v92Track(t);
+  for (const pt of s.pats || []) if (pt && pt.tracks) for (const t of pt.tracks) v92Track(t);
+  s.v92 = 1;
 }
 // v90: the LFOs' and the followers' destinations (now M1..M4's first routes) from the 38 of before onto the grid of 256
 // (the same destination, the same place in the list), on the tracks, their steps and every pattern
@@ -2706,7 +2750,7 @@ function patFix(s) {
   for (const t of s.tracks) { if (!Array.isArray(t.steps)) t.steps = []; while (t.steps.length < NSTEP) t.steps.push({ on: 0, l: {} }); }
 }
 // the project as it is saved (its patterns packed)
-const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, pats: state.pats.map(patPack) }));
+const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, pats: state.pats.map(patPack) }));
 
 // GLITCH's RAND moves the tracks marked r (rx = 0): their mask, for the engine
 const rMask = s => s.tracks.reduce((m, t, i) => m | (t.rx ? 0 : 1 << i), 0) / 255;
@@ -3815,7 +3859,7 @@ function drawCube(c, col, w, h) {
 // The address as the module would show it, three digits lit (A B C); the stair the converter reads (its N steps, BITS
 // applied), the counter's place on it while it plays; under it the data lines, D7 at the top: each step's bits, lit
 // where they are high (the ROM's dump), the tapped line in red, the lines BITS holds low dimmed; along the top the
-// family, the wave, STEP and BITS, SYNC and the clock the VCO runs at
+// family, the wave, STEP and BITS, SYNC and the clock the VCO runs at; (v92) the scan
 const epromShown = () => !ui.all && curMachine() === EPROM_M;
 function syncEprom() {
   const want = epromShown() ? ui.t : -1;
@@ -3837,7 +3881,12 @@ function drawEprom(c, col, w, h, now) {
   let x = lcdTag(c, col, EP_FAM[A], 0, 0, 'inv') + 4;
   x += lcdTag(c, col, epName(A, 'b', B, C) + ' · ' + epName(A, 'c', B, C), x, 0, 'box') + 4;
   lcdTag(c, col, N + ' STEPS · ' + bits + ' BIT' + (tap ? ' · TAP D' + (8 - tap) : ''), x, 0, 'txt');
-  lcdTag(c, col, (sync > 0 ? 'SYNC ×' + sync.toFixed(2) + ' · ' : '') + 'CLK ' + (clk > 0 ? fKHz(clk) + 'Hz' : '—'), w, 0, on ? 'inv' : 'box', true);
+  const cw = lcdTag(c, col, (sync > 0 ? 'SYNC ×' + sync.toFixed(2) + ' · ' : '') + 'CLK ' + (clk > 0 ? fKHz(clk) + 'Hz' : '—'), w, 0, on ? 'inv' : 'box', true);
+  // v92: the scan: its path and span (left of the clock), and under the digits (in place of their letters) a rail
+  // from the address to the span's end, a tick a wave (up to 16), where the scan is on it in red while it plays
+  const span = ei ? ei[14] : epSpanW(sv(P.S16), idx(sv(P.S15), 5)), scan = Math.abs(span) >= 0.05;
+  if (scan) { const a = Math.abs(span), path = ei ? Math.round(ei[13]) : idx(sv(P.S15), 5);
+    lcdTag(c, col, 'SCAN ' + EP_PATHS[path] + ' ' + (span > 0 ? '+' : '−') + (a >= 10 ? Math.round(a) : +a.toFixed(1)), w - cw - 4, 0, 'box', true); }
   // the digits, on the right
   const top = 15, H = h - top, dw = Math.max(10, Math.min(18, Math.round(H * 0.32))), dh = Math.round(dw * 1.8), gap = Math.round(dw * 0.45);
   const DW = 3 * dw + 2 * gap, dx = w - DW, dy = top + 2;
@@ -3845,9 +3894,16 @@ function drawEprom(c, col, w, h, now) {
     const X = dx + i * (dw + gap);
     c.save(); c.globalAlpha = 0.18; seg7(c, X, dy, dw, dh, 0, col.dim, col.dim); c.restore();     // (every segment, faint: the unlit ones)
     seg7(c, X, dy, dw, dh, d, i === 0 ? col.red : col.ink, 'rgba(0,0,0,0)');
+    if (scan) return;
     c.font = col.font; c.textBaseline = 'top'; c.textAlign = 'center'; c.fillStyle = col.dim;
     c.fillText('ABC'[i], X + dw / 2, dy + dh + 3); c.textAlign = 'left';
   });
+  if (scan) {
+    const a = Math.abs(span), ry = dy + dh + 5, nT = Math.max(1, Math.min(16, Math.round(a)));
+    c.fillStyle = col.dim; c.fillRect(dx, ry + 1, DW, 1);
+    for (let j = 0; j <= nT; j++) c.fillRect(Math.min(w - 1, Math.round(dx + (DW - 1) * j / nT)), ry, 1, 3);
+    if (on) { const f = clamp(Math.abs(ei[11]) / a, 0, 1); c.fillStyle = col.red; c.fillRect(Math.round(dx + f * (DW - 2)), ry - 2, 2, 7); }
+  }
   // the wave (its steps), and the counter
   const W1 = dx - 8, H1 = Math.round(H * 0.56), H2 = H - H1 - 4, y2 = top + H1 + 4;
   lcdFrame(c, col, 0, top, W1, H1, [0.25, 0.5, 0.75], [0.5]);
@@ -5242,7 +5298,7 @@ function startSound(m) {
 const kitRound = v => Math.round(v * 1e5) / 1e5;
 function kitSnapshot(withPattern) {
   // (the sounds and the master, with the pattern playing when asked: never the project's other patterns)
-  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, pats: null, chain: null })));
+  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, pats: null, chain: null })));
   delete s.pats; delete s.chain; delete s.pat; delete s.pmode; delete s.pchg;
   s.g = s.g.map(kitRound); s.g[G.LOOP] = 0;
   s.tracks.forEach(t => {

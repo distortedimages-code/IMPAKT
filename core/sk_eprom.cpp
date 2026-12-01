@@ -253,44 +253,79 @@ inline float ampTickE (Voice& v, float attInc, float coef)
     return v.ecrv < 0.9995f ? envCurve (v.aenv, v.astage, v.ecrv) : v.aenv;
 }
 
-// the wave a chunk reads: the ROM's bytes at A B C, every (256 / N)th (the counter's low lines unused), its low data
-// lines held low (BITS) into the ladder (DAC), crossfaded to one data line alone (TAP, TMIX); and their running sums
-// (a cycle's worth: c[N] its mean), so a stretch of the stair is read at once whatever its steps
-void buildTable (EpromState& s, int w, int N, int bits, float dac, int tap, float tmix)
+// what the converter makes of a byte: its low data lines held low (BITS) into the ladder (DAC), crossfaded to one
+// data line alone (TAP, TMIX): a value for each of the 256
+void buildLut (EpromState& s, int bits, float dac, int tap, float tmix)
 {
-    const unsigned char* src = ROM.w[w];
     const unsigned mask = (0xFFu << (8 - bits)) & 0xFFu;
     float wt[8], fs = 0.0f;
     for (int i = 0; i < 8; ++i) { wt[i] = (float) (1 << i) * (1.0f + dac * DAC_ERR[i]); if (mask & (1u << i)) fs += wt[i]; }
     const float ifs = fs > 0.0f ? 2.0f / fs : 0.0f;
-    const int stride = EP_LEN / N;
-    const float tm = tap > 0 ? tmix : 0.0f, line = (float) (8 - tap);
-    s.c[0] = 0.0f;
-    for (int j = 0; j < N; ++j)
+    const float tm = tap > 0 ? tmix : 0.0f; const int line = 8 - tap;
+    for (unsigned by = 0; by < 256; ++by)
     {
-        const unsigned by = src[j * stride], d = by & mask;
+        const unsigned d = by & mask;
         float v = 0.0f;
         for (int i = 0; i < 8; ++i) if (d & (1u << i)) v += wt[i];
         float y = v * ifs - 1.0f;
-        if (tm > 0.0f) y = (1.0f - tm) * y + tm * (((by >> (int) line) & 1u) ? 1.0f : -1.0f);
-        s.t[j] = y;
-        s.c[j + 1] = s.c[j] + y / (float) N;
+        if (tm > 0.0f) y = (1.0f - tm) * y + tm * (((by >> line) & 1u) ? 1.0f : -1.0f);
+        s.lut[by] = y;
     }
-    s.n = N;
 }
 
-// the stair's area from the start of a cycle to p (p >= 0, in cycles)
-inline double area (const EpromState& s, double p)
+// a wave a chunk reads (table k): the ROM's bytes at w, every (256 / N)th (the counter's low lines unused), through
+// the converter (lut); and their running sums (a cycle's worth: c[N] its mean), so a stretch of the stair is read at
+// once whatever its steps
+void buildTable (EpromState& s, int k, int w, int N)
 {
-    const double k = __builtin_floor (p), f = p - k;
+    const unsigned char* src = ROM.w[w];
+    const int stride = EP_LEN / N;
+    float* t = s.t[k]; float* c = s.c[k];
+    c[0] = 0.0f;
+    for (int j = 0; j < N; ++j) { const float y = s.lut[src[j * stride]]; t[j] = y; c[j + 1] = c[j] + y / (float) N; }
+    s.tw[k] = w;
+}
+
+// the stair's area (table k) from the start of a cycle to p (in cycles; below 0 too: the counter running backwards)
+inline double area (const EpromState& s, int k, double p)
+{
+    const double q = __builtin_floor (p), f = p - q;
     const double x = f * (double) s.n;
     int j = (int) x; if (j >= s.n) j = s.n - 1;
-    return k * (double) s.c[s.n] + (double) s.c[j] + (x - (double) j) * (double) s.t[j] / (double) s.n;
+    return q * (double) s.c[k][s.n] + (double) s.c[k][j] + (x - (double) j) * (double) s.t[k][j] / (double) s.n;
 }
-inline float valueAt (const EpromState& s, double p)
+inline float valueAt (const EpromState& s, int k, double p)
 {
     int j = (int) ((p - __builtin_floor (p)) * (double) s.n); if (j >= s.n) j = s.n - 1; if (j < 0) j = 0;
-    return s.t[j];
+    return s.t[k][j];
+}
+
+// the scan's paths: how many waves along each (C, B, A wrap on their own: 8; BC: 64; ABC: 512), the wave k steps from
+// the address along it
+const int PATHN[EP_PATHS] = { 8, 8, 8, 64, 512 };
+inline int wrapI (int x, int m) { x %= m; return x < 0 ? x + m : x; }
+inline int pathWave (int path, int A, int B, int C, int k)
+{
+    switch (path)
+    {
+        case 0:  return A * 64 + B * 8 + wrapI (C + k, 8);
+        case 1:  return A * 64 + wrapI (B + k, 8) * 8 + C;
+        case 2:  return wrapI (A + k, 8) * 64 + B * 8 + C;
+        case 3:  return A * 64 + wrapI (B * 8 + C + k, 64);
+        default: return wrapI (A * 64 + B * 8 + C + k, 512);
+    }
+}
+// the scan's TIME: 5 ms .. 10 s, or (LOCK TEMPO) a length on the tempo, 1/16 .. 16 bars (WTF?!'s LFO's lengths)
+inline float scanSec (float v, bool tempo, float bpm)
+{
+    if (tempo) return (float) WTF_SYNC[idxOf (v, WTF_SYNCS)] * 15.0f / maxf (bpm, 20.0f);
+    return 0.005f * powf_ (2000.0f, v);
+}
+// MRPH: the share of each step the crossfade to the next takes (0: the lines jump at the step)
+inline float morphMix (float x, float m)
+{
+    if (m < 0.001f) return 0.0f;
+    return clampf ((x - (1.0f - m)) / m, 0.0f, 1.0f);
 }
 
 } // namespace
@@ -312,7 +347,8 @@ void Engine::epromTrigger (Voice& v, const float* P)
     s.pm = 0.0; s.ps = 0.0; s.pf = 0.0; s.sub = 1.0f;
     s.swe = 1.0f; s.pe = 1.0f;
     if (s.wdN <= 0) { s.wd = 0.0f; s.wdT = 0.0f; }
-    s.key = -1;
+    s.lk = -1; s.tw[0] = s.tw[1] = -1;
+    s.sph = 0.0; s.sce = 1.0f; s.sprev = 0.0f; s.sseed = v.rng.next(); s.sfirst = 1;
     v.os2.reset (HB1); s.os4.reset (HB2);
     v.aenv = 1.0f; v.astage = 1;                 // (the attack: ATK, on the voice)
 }
@@ -320,21 +356,75 @@ void Engine::epromTrigger (Voice& v, const float* P)
 void Engine::epromRender (Voice& v, const float* P, float tuneSt, int n, float* out)
 {
     EpromState& s = v.ep;
-    // the address (A B C), the ROM side (STEP BITS DAC TAP TMIX): the table, made again when they change
+    // the address (A B C), the ROM side (STEP BITS DAC TAP TMIX): what the converter makes of each byte, made again
+    // when they change
     const int A = idxOf (P[P_A], 8), B = idxOf (P[P_B], 8), C = idxOf (P[P_C], 8);
     const int N = STEPN[idxOf (P[P_S8], EP_STEPS)], bits = 8 - idxOf (P[P_S9], EP_BITS), tap = idxOf (P[P_S10], EP_TAPS);
     const float tmix = P[P_S11], dac = P[P_S13];
-    const int key = (((A * 64 + B * 8 + C) * 8 + (N >> 3)) * 9 + bits) * 9 + tap;
-    const int dq = (int) (dac * 255.0f), tq = (int) (tmix * 255.0f);
-    if (key != s.key || dq != s.kd || tq != s.kt) { buildTable (s, A * 64 + B * 8 + C, N, bits, dac, tap, tmix); s.key = key; s.kd = dq; s.kt = tq; }
-    s.cc = A * 64 + B * 8 + C;
+    const int lk = (N * 9 + bits) * 9 + tap, dq = (int) (dac * 255.0f), tq = (int) (tmix * 255.0f);
+    if (lk != s.lk || dq != s.kd || tq != s.kt)
+    {
+        buildLut (s, bits, dac, tap, tmix); s.lk = lk; s.kd = dq; s.kt = tq; s.n = N; s.tw[0] = s.tw[1] = -1;
+    }
+    // the scan (v92): where along PATH the address is at the end of this chunk (in waves: SPAN times the shape, POS
+    // SPAN itself), and where it was; the two waves either side of it, the crossfade between them (MRPH), interpolated
+    // over the chunk
+    const int path = idxOf (P[P_S15], EP_PATHS), mode = idxOf (P[P_S17], EP_MODES);
+    const float spanW = (P[P_S16] - 0.5f) * 2.0f * (float) (PATHN[path] - 1);
+    const bool tempo = idxOf (P[P_S19], 2) == 1, run = idxOf (P[P_S20], 2) == 1 && mode >= EP_TRI;
+    const float sT = scanSec (P[P_S18], tempo, bpm), mrph = P[P_S21];
+    double ph;
+    if (run && tempo && running)
+    {
+        const double spsx = (double) sr * 15.0 / (double) maxf (bpm, 20.0f);
+        ph = (posAnchor + (now + (double) n - clockAnchor) / spsx) / (double) WTF_SYNC[idxOf (P[P_S18], WTF_SYNCS)];
+    }
+    else if (run) ph = (now + (double) n) / ((double) sT * (double) sr);
+    else { s.sph += (double) n / ((double) sT * (double) sr); ph = s.sph; }
+    s.sce *= expf_ (-6.9077553f * (float) n / (sT * sr));
+    float u = 1.0f;
+    {
+        const double fl = __builtin_floor (ph); const float f = (float) (ph - fl);
+        switch (mode)
+        {
+            case EP_ENV:  u = s.sce; break;
+            case EP_RAMP: u = ph >= 1.0 ? 1.0f : (float) ph; break;
+            case EP_TRI:  u = 1.0f - absf (2.0f * f - 1.0f); break;
+            case EP_SAW:  u = f; break;
+            case EP_RND:
+            {
+                const u32 seed = run ? hU ((u32) (A * 64 + B * 8 + C) + 0x51EDu) : s.sseed;
+                const double w = fl - 1073741824.0 * __builtin_floor (fl / 1073741824.0);     // (no 64-bit integers: wasm2js)
+                u = hF (seed + (u32) (int) w * 0x9E3779B1u); break;
+            }
+            default: break;
+        }
+    }
+    // where along the path (sp: from the address, in waves, SPAN's way): POS, SPAN itself (between two waves, the
+    // crossfade's place); the others, SPAN's whole waves and the address, an equal share of the shape each (a saw
+    // over +7 counts 0 .. 7, an eighth of its cycle on each), the last one held (no crossfade past it)
+    const bool posM = mode == EP_POS;
+    const float sg = spanW < 0.0f ? -1.0f : 1.0f, mag = absf (spanW);
+    const int top = posM ? 1 << 20 : (int) (mag + 0.5f);
+    const float sp1 = posM ? mag : u * (float) (top + 1), sp0 = s.sfirst ? sp1 : s.sprev;
+    s.sfirst = 0;
+    int i1 = (int) floorf_ (sp1); if (i1 > top) i1 = top;
+    const float x0 = i1 >= top ? 0.0f : morphMix (clampf (sp0 - (float) i1, 0.0f, 1.0f), mrph);
+    const float x1 = i1 >= top ? 0.0f : morphMix (clampf (sp1 - (float) i1, 0.0f, 1.0f), mrph);
+    const int sgi = spanW < 0.0f ? -1 : 1;
+    const int wA = pathWave (path, A, B, C, sgi * i1), wB = pathWave (path, A, B, C, sgi * (i1 + 1));
+    const bool useB = x0 > 0.0f || x1 > 0.0f;
+    if (s.tw[0] != wA) buildTable (s, 0, wA, N);
+    if (useB && s.tw[1] != wB) buildTable (s, 1, wB, N);
+    s.cc = x1 < 0.5f ? wA : wB; s.sprev = sp1; s.soff = sg * (posM ? sp1 : minf (sp1, (float) top)); s.smix = x1;
     // the VCO: SYNC (OFF below 2 %: free; x1 .. x8), its sweep (+ up to 12 over STIM), FM (EXP: +-3 octaves; LIN: +-3
-    // times, stalling at zero) from a sine at FMR x the note, the pitch envelope, DRFT (wander, jitter, flat at the top)
+    // times, stalling at zero; TZ: through zero, the counter backwards) from a sine at FMR x the note, the pitch
+    // envelope, DRFT (wander, jitter, flat at the top)
     const bool syncOn = P[P_D] >= 0.02f || P[P_S3] > 0.002f;
     const float rBase = P[P_D] >= 0.02f ? 1.0f + 7.0f * (P[P_D] - 0.02f) / 0.98f : 1.0f;
     const float swA = 12.0f * P[P_S3] * P[P_S3], swC = decayCoef (0.005f * powf_ (400.0f, P[P_S4]), sr);
     const float fmD = 3.0f * P[P_E] * P[P_E], fmr = FMR[idxOf (P[P_S1], EP_FMRS)];
-    const bool lin = idxOf (P[P_S2], 2) == 1;
+    const int fmt = idxOf (P[P_S2], EP_FMTS);
     const float peSt = (P[P_S5] - 0.5f) * 2.0f * 48.0f, peC = decayCoef (0.002f * powf_ (500.0f, P[P_S6]), sr);
     const float dr = P[P_S7], jit = 0.003f * dr, droop = 0.6e-7f * dr, jk = 1.0f - expf_ (-6.2831853f * 400.0f * 0.5f / sr);
     const float subL = P[P_S12];
@@ -355,17 +445,19 @@ void Engine::epromRender (Voice& v, const float* P, float tuneSt, int n, float* 
     {
         const float f0 = 65.41f * semis (tuneSt + peSt * s.pe) * wander;
         const float ratio = syncOn ? rBase + swA * s.swe : 1.0f;
+        const float xm = useB ? x0 + (x1 - x0) * (float) (i + 1) / (float) n : 0.0f;
         float y2[4];
         for (int k = 0; k < 4; ++k)
         {
             const float m = sin2pi ((float) s.pf);
             s.pf += (double) (f0 * fmr) * h; s.pf -= __builtin_floor (s.pf);
             float fv = f0 * ratio;
-            if (fmD > 0.0f) fv = lin ? maxf (0.0f, fv * (1.0f + fmD * m)) : fv * exp2f_ (fmD * m);
-            if (dr > 0.0f) { s.jt += jk * (v.rng.bi() - s.jt); fv *= 1.0f + jit * s.jt; fv /= 1.0f + droop * fv * (float) N; }
+            if (fmD > 0.0f) fv = fmt == 0 ? fv * exp2f_ (fmD * m) : (fmt == 1 ? maxf (0.0f, fv * (1.0f + fmD * m)) : fv * (1.0f + fmD * m));
+            if (dr > 0.0f) { s.jt += jk * (v.rng.bi() - s.jt); fv *= 1.0f + jit * s.jt; fv /= 1.0f + droop * absf (fv) * (float) N; }
             const double dps = (double) fv * h, dpm = (double) f0 * h;
             // the counter through this quarter-sample, the sync's reset in it (the note's cycle ends at tau), the sub
-            // flipping each time the counter overflows (or its top line falls at a reset)
+            // flipping each time the counter's top line falls: as it overflows, or (TZ, running backwards) as it goes
+            // down past the middle, or at a reset; the stair read through the two tables, crossfaded by xm
             double acc = 0.0, sAcc = 0.0;
             double segT[2] = { 1.0, 0.0 };
             const bool rst = syncOn && s.pm + dpm >= 1.0;
@@ -375,22 +467,40 @@ void Engine::epromRender (Voice& v, const float* P, float tuneSt, int n, float* 
                 const double tw = segT[q];
                 if (tw <= 0.0) continue;
                 const double p0 = s.ps, dp = dps * tw;
-                acc += dp > 1e-12 ? (area (s, p0 + dp) - area (s, p0)) / dp * tw : (double) valueAt (s, p0) * tw;
-                // the sub: the overflows in this stretch (a fraction of it each)
-                double at = 0.0, pp = p0;
-                while (dp > 1e-12 && __builtin_floor (pp) < __builtin_floor (p0 + dp) && at < 1.0)
+                if (__builtin_fabs (dp) > 1e-12)
                 {
-                    const double u = (__builtin_floor (pp) + 1.0 - p0) / dp;
-                    sAcc += (double) s.sub * (u - at) * tw;
-                    s.sub = -s.sub; at = u; pp = __builtin_floor (pp) + 1.0;
+                    double a = area (s, 0, p0 + dp) - area (s, 0, p0);
+                    if (xm > 0.0f) a += (double) xm * (area (s, 1, p0 + dp) - area (s, 1, p0) - a);
+                    acc += a / dp * tw;
                 }
+                else
+                {
+                    float y = valueAt (s, 0, p0);
+                    if (xm > 0.0f) y += xm * (valueAt (s, 1, p0) - y);
+                    acc += (double) y * tw;
+                }
+                // the sub: its flips in this stretch (a fraction of it each)
+                double at = 0.0;
+                if (dp > 1e-12)
+                    for (double nx = __builtin_floor (p0) + 1.0; nx <= p0 + dp && at < 1.0; nx += 1.0)
+                    {
+                        const double uu = (nx - p0) / dp;
+                        sAcc += (double) s.sub * (uu - at) * tw; s.sub = -s.sub; at = uu;
+                    }
+                else if (dp < -1e-12)       // (backwards the top line falls half way down a cycle, not at the wrap)
+                    for (double nx = __builtin_floor (p0 - 0.5) + 0.5 - (__builtin_floor (p0 - 0.5) + 0.5 >= p0 ? 1.0 : 0.0);
+                         nx >= p0 + dp && at < 1.0; nx -= 1.0)
+                    {
+                        const double uu = (nx - p0) / dp;
+                        sAcc += (double) s.sub * (uu - at) * tw; s.sub = -s.sub; at = uu;
+                    }
                 sAcc += (double) s.sub * (1.0 - at) * tw;
                 s.ps = p0 + dp; s.ps -= __builtin_floor (s.ps);
                 if (q == 0 && rst) { if (s.ps >= 0.5) s.sub = -s.sub; s.ps = 0.0; }
             }
             s.pm += dpm; if (s.pm >= 1.0) s.pm -= __builtin_floor (s.pm);
             y2[k] = (float) acc + subL * (float) sAcc;
-            if (k == 0) { clk = fv * (float) N; sy = ratio; }
+            if (k == 0) { clk = absf (fv) * (float) N; sy = ratio; }
         }
         float y = v.os2.process (s.os4.process (y2[0], y2[1]), s.os4.process (y2[2], y2[3]));
         s.lp += rc * (y - s.lp); y = s.lp;
@@ -405,9 +515,10 @@ void Engine::epromRender (Voice& v, const float* P, float tuneSt, int n, float* 
     v.ns += (u32) n;
 }
 
-// ---- the screen: the track's voice (or its settings, silent): playing, A B C, the steps, the bits, SYNC (0: off), the
-// clock (Hz), where the counter is (0 .. 1), TAP, the note (Hz); then the bytes the converter reads (STEP's N of them,
-// BITS applied)
+// ---- the screen: the track's voice (or its settings, silent): playing, A B C (v92: of the wave heard most, the scan
+// moving them), the steps, the bits, SYNC (0: off), the clock (Hz), where the counter is (0 .. 1), TAP, the note (Hz);
+// (v92) the scan's offset along its path (waves), the crossfade's share, the path, SPAN in waves (0: no scan); then the
+// bytes the converter reads (STEP's N of them, BITS applied)
 void Engine::epromInfo (int ti, float* out)
 {
     for (int k = 0; k < EP_INFO; ++k) out[k] = 0.0f;
@@ -428,6 +539,9 @@ void Engine::epromInfo (int ti, float* out)
     out[8] = on ? (float) v.ep.ps : 0.0f;
     out[9] = (float) idxOf (P[P_S10], EP_TAPS);
     out[10] = on ? v.ep.f0 : 0.0f;
+    const int path = idxOf (P[P_S15], EP_PATHS);
+    out[11] = on ? v.ep.soff : 0.0f; out[12] = on ? v.ep.smix : 0.0f;
+    out[13] = (float) path; out[14] = (P[P_S16] - 0.5f) * 2.0f * (float) (PATHN[path] - 1);
     const int stride = EP_LEN / N;
     for (int j = 0; j < N; ++j) out[16 + j] = (float) (ROM.w[w][j * stride] & mask);
 }

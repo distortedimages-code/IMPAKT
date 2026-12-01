@@ -904,8 +904,9 @@ dans un convertisseur. Aucun calcul entre les deux.
 
 Le VCO tourne à STEP fois la note (256 par défaut : 16,7 kHz pour un do 2). Chaque cycle du VCO avance le compteur d'une
 marche ; un cycle d'onde a donc toujours le même nombre de marches, collées à la note, et ce que l'escalier ajoute tombe
-sur les harmoniques de la note. L'escalier est rendu exactement : l'aire de chaque marche sur chaque échantillon, au
-double de la fréquence d'échantillonnage, puis un filtre demi-bande. Il reste harmonique à plus de 99,9 % jusqu'au do 6.
+sur les harmoniques de la note. L'escalier est rendu exactement : l'aire de chaque marche sur chaque quart
+d'échantillon, à quatre fois la fréquence d'échantillonnage, puis deux filtres demi-bande. Ce qui sort des harmoniques
+reste sous −55 dB jusqu'au do 6.
 
 **La ROM.** 512 ondes de 256 octets, soit 128 Ko (la taille d'une EPROM de 1 Mbit), faites ici. Trois chiffres, **A**,
 **B** et **C** (de 0 à 7 chacun), l'adressent comme un cube ; l'écran les affiche comme les afficheurs d'un module. A est
@@ -933,8 +934,13 @@ la famille, B et C l'onde dans la famille ; les potards B et C affichent son nom
 
 **VCO** :
 - **FMR** : le rapport du sinus modulant, de ¼ à 8 fois la note. **FMT** : **EXP** (±3 octaves au plus : la hauteur moyenne
-  monte et le spectre devient inharmonique, comme sur un VCO analogique) ou **LIN** (autour de la note ; au-delà de la
-  note, la fréquence cale à zéro, comme un cœur qui ne sait pas tourner à l'envers).
+  monte et le spectre devient inharmonique, comme sur un VCO analogique), **LIN** (autour de la note ; au-delà de la
+  note, la fréquence cale à zéro, comme un cœur qui ne sait pas tourner à l'envers : la hauteur moyenne monte) ou
+  (v92) **TZ**, la FM linéaire qui passe par zéro : quand la modulante tire la fréquence sous zéro, le compteur repart
+  à l'envers dans la ROM, aussi loin qu'il était allé. La hauteur reste celle de la note quelle que soit la profondeur,
+  et le spectre reste harmonique avec un FMR entier : des cloches et des métaux qui restent justes. La profondeur de
+  modulation suit la note : l'indice vaut FM (de 0 à 3) divisé par FMR, donc les petits rapports (½, 1, 1½) vont plus
+  loin. Pour une FM percussive, envoyez un modulateur ENV (M1 à M4) sur FM.
 - **SWEP** : un balayage de la synchro à chaque coup, jusqu'à +12 ; **STIM** : son temps, de 5 ms à 2 s. Sans SYNC, SWEP
   allume la synchro à partir de ×1 : le geste des zaps et des basses qui s'ouvrent.
 - **PENV** : une enveloppe de hauteur de ±48 demi-tons ; **PTIM** : son temps, de 2 ms à 1 s.
@@ -952,10 +958,29 @@ la famille, B et C l'onde dans la famille ; les potards B et C affichent son nom
   inégales, une distorsion propre aux convertisseurs maison.
 - **TONE** : le filtre RC après le convertisseur, de 400 Hz à ouvert.
 
+**SCAN** (v92) : l'adresse qui bouge pendant que la note sonne.
+- **PATH** : par où. **C**, **B** ou **A** : un seul chiffre bouge, et repasse de 7 à 0. **BC** : B et C comme un seul
+  nombre de 6 bits, C qui retient sur B : les 64 ondes de la famille. **ABC** : les 9 bits de l'adresse, les 512 ondes
+  de la ROM à la suite, C qui retient sur B et B sur A, comme un compteur.
+- **SPAN** : jusqu'où, dans un sens ou dans l'autre, en ondes : ±7 sur C, B ou A, ±63 sur BC, ±511 sur ABC. À zéro (OFF),
+  pas de balayage.
+- **MODE** : **POS** (SPAN est une place, fixe : entre deux ondes, MRPH les mélange ; c'est ce mode qu'un modulateur
+  M1 à M4 envoyé sur SPAN promène), **ENV** (part de SPAN et revient à l'adresse, en décroissance, comme PENV), **RAMP**
+  (de l'adresse à SPAN, puis y reste), **TRI** (aller-retour), **SAW** (de l'adresse à SPAN, puis recommence), **RND**
+  (une place au hasard à chaque période). Hors POS, chaque onde du chemin a la même part : une dent de scie sur +7
+  compte de 0 à 7, un huitième de son cycle sur chacune.
+- **TIME** : le temps d'ENV et de RAMP, la période des autres, de 5 ms à 10 s ; avec **LOCK** sur **TEMPO**, une longueur
+  sur le tempo, de 1/16 à 16 mesures.
+- **TRIG** : **HIT** (repart à chaque coup) ou **RUN** (TRI, SAW et RND continuent d'un coup à l'autre : sur le tempo
+  quand le transport tourne, sur l'horloge sinon ; en RND, le même hasard revient à la même place de la mesure).
+- **MRPH** : **JUMP** (les lignes d'adresse sautent d'une onde à l'autre, comme sur la puce) jusqu'à un fondu sur toute la
+  marche (100 %, comme une table d'ondes). Entre les deux, le fondu prend la fin de chaque marche.
+
 **L'écran** : les trois chiffres, A en rouge ; la famille et l'onde, STEP et BITS ; en haut à droite la synchro et
 l'horloge du VCO ; l'escalier lu, le compteur qui court dessus en rouge ; et dessous les huit lignes de données, D7 en
 haut, allumées où le bit est à 1, comme un dump de la ROM : la ligne prise par TAP en rouge, celles que BITS tient à
-zéro barrées.
+zéro barrées. Quand SCAN balaie, les chiffres suivent l'onde qu'on entend le plus, et sous eux le chemin et SPAN, avec un
+rail de l'adresse au bout du balayage où un trait rouge montre où il en est.
 
 ## WEST : une voix de la côte ouest
 

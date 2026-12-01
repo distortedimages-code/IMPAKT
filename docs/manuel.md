@@ -206,7 +206,7 @@ Quelques-unes se jouent autrement :
 - **BREAK** découpe vos boucles de batterie (**LOAD**, dix emplacements) : un slice par trig, et des fonctions
   aléatoires pour les hacher.
 - **CUBE** lit des tables d'ondes, les siennes ou vos banques WAV (**LOAD**).
-- **EPROM** fait défiler une ROM de 512 ondes de 8 bits au rythme d'un VCO analogique : l'adresse en trois chiffres (**A B C**), la synchro, la FM, une ligne de bits seule (**TAP**).
+- **EPROM** fait défiler une ROM de 512 ondes de 8 bits au rythme d'un VCO analogique : l'adresse en trois chiffres (**A B C**), la synchro, la FM (jusqu'à la FM linéaire qui passe par zéro, **TZ**), une ligne de bits seule (**TAP**), et un balayage de l'adresse pendant la note (**SCAN**).
 - **RADIO** écoute une station sur internet ou un récepteur ondes courtes (**TUNE**) : en direct, en boucle, ou dans
   ses vingt dernières secondes.
 - **HALO** et **STRUM** jouent des accords : leur NOTE est un degré de la gamme, et l'harmonie reste juste. **HOWL**

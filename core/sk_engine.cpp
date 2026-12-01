@@ -956,10 +956,12 @@ int machineSideDefaults (int m, float* out)
                                    0.5f, 0.4f, 0.5f, 0.3f, 0.125f, 0.5f, 1.0f / 12.0f };
     if (m == M_CUBE) { for (int i = 0; i < NUM_SIDES; ++i) out[i] = i < 14 ? CUB[i] : 0.0f; return NUM_SIDES; }
     // EPROM (v91): VCO (the modulator on the note, EXP; no sweep, 0.12 s; no pitch envelope, 30 ms; a little drift), ROM
-    // (256 steps, 8 bits, no tap, its mix halfway; no sub, the ladder true, the RC open)
-    static const float EPR[14] = { 2.5f / 12.0f, 0.25f, 0.0f, 0.53f, 0.5f, 0.4357f, 0.2f,
-                                   1.0f / 12.0f, 1.0f / 16.0f, 1.0f / 18.0f, 0.5f, 0.0f, 0.0f, 1.0f };
-    if (m == M_EPROM) { for (int i = 0; i < NUM_SIDES; ++i) out[i] = i < 14 ? EPR[i] : 0.0f; return NUM_SIDES; }
+    // (256 steps, 8 bits, no tap, its mix halfway; no sub, the ladder true, the RC open), v92: SCAN (along C, no span: no
+    // scan; ENV, 0.3 s, FREE, from each hit; the lines jumping)
+    static const float EPR[21] = { 2.5f / 12.0f, 1.0f / 6.0f, 0.0f, 0.53f, 0.5f, 0.4357f, 0.2f,
+                                   1.0f / 12.0f, 1.0f / 16.0f, 1.0f / 18.0f, 0.5f, 0.0f, 0.0f, 1.0f,
+                                   0.1f, 0.5f, 0.25f, 0.53867f, 0.25f, 0.25f, 0.0f };
+    if (m == M_EPROM) { for (int i = 0; i < NUM_SIDES; ++i) out[i] = i < 21 ? EPR[i] : 0.0f; return NUM_SIDES; }
     // WEST (v78: EaseLFO's whole panel, sk_west.h): S1 .. S35 (XFAD none, FOLD SINE, no glide, a little drift, the
     // envelope a little on TIMB (TAMT), some velocity, a little warm; the modulator a triangle, FM, on the note, the
     // envelope a little on its index (IAMT), nothing on TIMB, gate 2 not heard (CHB); the pulser endless, even, each
@@ -1036,7 +1038,7 @@ int machineAFDefaults (int m, float* out)
     static const float MTA[6] = { 14.5f / 15.0f, 0.0f, 0.0f, 0.3f, 0.2f, 0.5f / 8.0f };
     if (m == M_MANTRA) { for (int i = 0; i < 6; ++i) out[i] = MTA[i]; return 6; }
     // EPROM (v91): BASIC, SAW, RAW (A0 B2 C0), SYNC off, no FM, MAIN
-    static const float EPA[6] = { 0.5f / 8.0f, 2.5f / 8.0f, 0.5f / 8.0f, 0.0f, 0.0f, 0.5f / 3.0f };
+    static const float EPA[6] = { 0.5f / 8.0f, 2.5f / 8.0f, 0.5f / 8.0f, 0.0f, 0.0f, 0.5f / 4.0f };
     if (m == M_EPROM) { for (int i = 0; i < 6; ++i) out[i] = EPA[i]; return 6; }
     if (m != M_ALLOY) return 0;
     for (int i = 0; i < 6; ++i) out[i] = ALY[i];

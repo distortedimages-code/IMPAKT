@@ -1,5 +1,23 @@
 # Versions d'IMPAKT
 
+## 0.92.0
+
+- **EPROM balaie sa ROM** : une quatrième page, **SCAN**, fait bouger l'adresse pendant que la note sonne.
+  - **PATH** : un seul chiffre (**C**, **B** ou **A**), toute une famille (**BC** : 64 ondes, C qui retient sur B) ou toute
+    la ROM (**ABC** : les 512 ondes à la suite, comme un compteur). **SPAN** : jusqu'où, dans un sens ou dans l'autre.
+  - **MODE** : **ENV** (part loin et revient), **RAMP**, **TRI**, **SAW**, **RND** (une onde au hasard à chaque période), ou
+    **POS** (une place fixe, entre deux ondes si l'on veut, pour qu'un modulateur M1 à M4 la promène).
+  - **TIME** de 5 ms à 10 s, ou sur le tempo (**LOCK TEMPO**, de 1/16 à 16 mesures) ; **TRIG** : repart à chaque coup
+    (**HIT**) ou continue d'un coup à l'autre (**RUN**).
+  - **MRPH** : les lignes d'adresse qui sautent d'une onde à l'autre (**JUMP**, comme sur la puce), jusqu'à un fondu
+    complet entre les deux.
+  - Les chiffres de l'écran suivent le balayage ; un rail sous eux montre où il en est.
+- **FM TZ** : FMT gagne une troisième position, la FM linéaire qui passe par zéro (le compteur repart à l'envers dans la
+  ROM). La hauteur reste celle de la note quelle que soit la profondeur : des cloches et des métaux justes. LIN, lui,
+  cale toujours à zéro.
+- **8 presets EPROM de plus** (26) : PERC SCAN, CUBE CRAWL, HARM PLUCK, VOWEL MORPH, WAVE DICE, TZ BELL, TZ METAL, TZ BASS.
+- Un projet de la 0.91.0 dont FMT était sur LIN s'ouvre sur TZ : remettez-le sur LIN si besoin.
+
 ## 0.91.0
 
 - **EPROM, une 48e machine** (famille **SYNTH**) : un VCO analogique modélisé qui fait défiler une ROM de 8 bits, sans
