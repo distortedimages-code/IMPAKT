@@ -1670,7 +1670,7 @@ canvas { min-width: 0; min-height: 0; }
   </div>
 </div>
 <script>
-const IMPAKT_VERSION = "0.93.0";
+const IMPAKT_VERSION = "0.93.1";
 const MAC_CMD = "rm -rf ~/Library/Audio/Plug-Ins/VST3/IMPAKT.vst3 ~/Library/Audio/Plug-Ins/Components/IMPAKT.component; sudo sh -c 'cd /Library/Audio/Plug-Ins; for f in VST3/IMPAKT.vst3 Components/IMPAKT.component /Applications/IMPAKT.app \"/Library/Application Support/IMPAKT\"; do [ -e \"$f\" ] && xattr -cr \"$f\"; done; for f in VST3/IMPAKT.vst3 Components/IMPAKT.component /Applications/IMPAKT.app; do [ -e \"$f\" ] && codesign --force --deep --sign - \"$f\" 2>/dev/null; done; killall -9 AudioComponentRegistrar 2>/dev/null; true'; auval -v aumu Imp8 Impk > /tmp/impakt-auval.txt 2>&1 && echo \"IMPAKT est pr\u00eat.\" || echo \"L'Audio Unit ne passe pas : le d\u00e9tail est dans /tmp/impakt-auval.txt\"";
 const WASM_B64 = "";
 const WASM_SIMD_B64 = "";
@@ -7490,7 +7490,8 @@ function makeWebBackend() {
     const resumed = ctx.resume();
     // a single-file build carries the worklet inline (it opens from the disk, without a server)
     const inline = typeof WORKLET_SRC === 'string';
-    if (!inline) await ctx.audioWorklet.addModule('impakt-worklet.js');
+    // (v93.1: the version in its address: a browser that kept the last version's worklet takes this one's)
+    if (!inline) await ctx.audioWorklet.addModule('impakt-worklet.js?v=' + IMPAKT_VERSION);
     else {
       try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }))); }
       catch (e) { await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(WORKLET_SRC)); }
@@ -7513,7 +7514,7 @@ function makeWebBackend() {
       try { await WebAssembly.compile(bytes); node = await makeNode(bytes.buffer); ui.engine = label; break; } catch (e) { node = null; }
     }
     if (!node && inline) throw new Error('this browser blocks WebAssembly.');
-    if (!node) { await ctx.audioWorklet.addModule('impakt-asm.js'); node = await makeNode(null); ui.engine = 'js'; }
+    if (!node) { await ctx.audioWorklet.addModule('impakt-asm.js?v=' + IMPAKT_VERSION); node = await makeNode(null); ui.engine = 'js'; }
     node.connect(ctx.destination);
     await resumed;
     post(stateOps(state));
@@ -7624,7 +7625,7 @@ function makeWebBackend() {
       if (node) post([['bbar', slot, bars]]); else { ui.brks = brkLocal(); brkChanged(); }
     },
     send(op) {
-      if (node) post([op]); else if (op[0] === 'play' || op[0] === 'aud') pending.push(op);
+      if (node) post([op]); else if (op[0] === 'play' || op[0] === 'aud' || op[0] === 'pow') pending.push(op);   // (v93.1: POW! too, pressed as the audio starts)
       if (op[0] === 'rclr') ramStore.del(op[1]);
     },
     // RAM: the IN source (microphone / audio interface), asked for the first time a track records it

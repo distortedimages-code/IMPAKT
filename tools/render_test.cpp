@@ -5021,6 +5021,29 @@ static int powtest()
         setup (M_FXVERB); e->setPlay (1); e->powStart (0);
         check (! e->pw.on, "POW on an FX track: nothing", (double) e->pw.on);
     }
+    // v93.1: pressed before the engine's first block (as the page's audio starts: no tempo yet): it runs on the
+    // project's tempo, a bar, every note played
+    {
+        setup (M_SY_RAW); e->bpm = 0.0f;
+        e->powStart (0);
+        const bool ok0 = e->pw.on && std::isfinite (e->pw.tEnd) && fabs (e->pw.tEnd - e->pw.tStart - 16.0 * S16) < 1.0;
+        std::vector<Hit> r; runTo (16.0 * S16 + 64.0, r);
+        check (ok0 && (int) r.size() == 33 && ! e->pw.on, "POW before the first block (no tempo yet): a bar on the project's tempo, every note (hits)", (double) r.size());
+    }
+    // the run sounds: the track's output over its bar (stopped, the pattern silent), against the same bar without it
+    {
+        auto energy = [&] (bool pow) {
+            setup (M_SY_RAW); e->setParam (0, P_VOL, 0.8f);
+            for (int s = 0; s < 16; ++s) e->setTrig (0, s, 0);
+            std::vector<Hit> x; runTo (2048.0, x);
+            if (pow) e->powStart (0);
+            double s2 = 0; const double end = e->sampleClock + 16.0 * S16;
+            while (e->sampleClock < end) { e->process (L.data(), R.data(), 32, nullptr); for (int i = 0; i < 32; ++i) s2 += (double) L[i] * L[i] + (double) R[i] * R[i]; }
+            return 10.0 * log10 (s2 / (16.0 * S16) + 1e-30); };
+        const double on = energy (true), off = energy (false);
+        printf ("INFO POW stopped, the track's level over the bar: %.1f dB (without it %.1f dB)\n", on, off);
+        check (on > -40.0 && on > off + 30.0, "POW: the run sounds (the bar's level, dB)", on);
+    }
     printf ("%s (%d failed)\n", fails ? "POW: FAILED" : "POW: all passed", fails);
     delete e;
     return fails ? 1 : 0;

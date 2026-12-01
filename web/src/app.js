@@ -4248,7 +4248,8 @@ function makeWebBackend() {
     const resumed = ctx.resume();
     // a single-file build carries the worklet inline (it opens from the disk, without a server)
     const inline = typeof WORKLET_SRC === 'string';
-    if (!inline) await ctx.audioWorklet.addModule('impakt-worklet.js');
+    // (v93.1: the version in its address: a browser that kept the last version's worklet takes this one's)
+    if (!inline) await ctx.audioWorklet.addModule('impakt-worklet.js?v=' + IMPAKT_VERSION);
     else {
       try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }))); }
       catch (e) { await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(WORKLET_SRC)); }
@@ -4271,7 +4272,7 @@ function makeWebBackend() {
       try { await WebAssembly.compile(bytes); node = await makeNode(bytes.buffer); ui.engine = label; break; } catch (e) { node = null; }
     }
     if (!node && inline) throw new Error('this browser blocks WebAssembly.');
-    if (!node) { await ctx.audioWorklet.addModule('impakt-asm.js'); node = await makeNode(null); ui.engine = 'js'; }
+    if (!node) { await ctx.audioWorklet.addModule('impakt-asm.js?v=' + IMPAKT_VERSION); node = await makeNode(null); ui.engine = 'js'; }
     node.connect(ctx.destination);
     await resumed;
     post(stateOps(state));
@@ -4382,7 +4383,7 @@ function makeWebBackend() {
       if (node) post([['bbar', slot, bars]]); else { ui.brks = brkLocal(); brkChanged(); }
     },
     send(op) {
-      if (node) post([op]); else if (op[0] === 'play' || op[0] === 'aud') pending.push(op);
+      if (node) post([op]); else if (op[0] === 'play' || op[0] === 'aud' || op[0] === 'pow') pending.push(op);   // (v93.1: POW! too, pressed as the audio starts)
       if (op[0] === 'rclr') ramStore.del(op[1]);
     },
     // RAM: the IN source (microphone / audio interface), asked for the first time a track records it

@@ -859,10 +859,12 @@ void Engine::powStart (int ti)
     if (fxMachine (m)) return;
     const int style = idxOf (g[G_POWS], POW_STYLES), R = 1 + idxOf (g[G_POWG], POW_RANGES);
     const double r16 = (double) POW_RATE16[idxOf (g[G_POWR], POW_RATES)], L = (double) POW_LAND16[idxOf (g[G_POWL], POW_LANDS)];
-    const double inc = (double) bpm / 60.0 * 4.0 / (double) sr;           // 16ths a sample
+    // (v93.1: the tempo the last block ran at; none yet, as the audio starts, the project's)
+    const double tempo = bpm >= 20.0f ? (double) bpm : (double) clampf (g[G_BPM], 20.0f, 400.0f);
+    const double inc = tempo / 60.0 * 4.0 / (double) sr;                  // 16ths a sample
     const double t0 = sampleClock;
     double tEnd; int K;                                                    // the landing (a sample); the notes before it
-    if (running)
+    if (running && bpm >= 20.0f)
     {
         const double p = pos16, E = (floord (p / L + 1e-9) + 1.0) * L;
         tEnd = clockAnchor + (E - posAnchor) / inc;

@@ -1,5 +1,13 @@
 # Versions d'IMPAKT
 
+## 0.93.1
+
+- **POW!** : un appui fait au moment où le son démarre (le premier geste dans la page web) n'est plus perdu ; il
+  joue sa montée sur le tempo du projet.
+- La page web charge son moteur audio à l'adresse de sa version : un navigateur qui gardait celui de la version
+  d'avant (juste après une mise à jour) prend le nouveau, au lieu d'ignorer les nouvelles touches comme POW!.
+- La touche **X** déclenche POW! dans la page web ; dans le plugin, le clavier reste à l'hôte.
+
 ## 0.93.0
 
 - **POW!** : une touche rouge à côté de WTF?! (ou **X** au clavier). La piste affichée joue une montée qui finit pile sur
