@@ -1626,7 +1626,7 @@ canvas { min-width: 0; min-height: 0; }
             <div class="wrd" id="pverb" tabindex="0" role="slider" aria-label="Reverb swell" title="The reverb it swells into, held a bar after it lands. Drag up or down, double-tap for 60%"><b id="pverbv">60%</b><small>VERB</small></div>
             <svg class="wloop pwave" id="pwave" aria-label="The run's shape over a bar at this rate" role="img" preserveAspectRatio="none"></svg>
           </div>
-          <button class="lb wclose" id="pclose" aria-label="Back to the looper and the scale">&#xD7;</button>
+          <button class="lb wclose" id="powx" aria-label="Back to the looper and the scale">&#xD7;</button>
         </div>
       </div>
       <div class="lockbar" id="lockbar"></div>
@@ -10888,7 +10888,7 @@ function buildPow() {
   key.addEventListener('pointerup', lift); key.addEventListener('pointercancel', lift); key.addEventListener('pointerleave', lift);
   key.addEventListener('click', e => { if (e.detail === 0) powFire(); });      // (the keyboard)
   $('powset').addEventListener('click', () => setPowOpen(!ui.pow));
-  $('pclose').addEventListener('click', () => setPowOpen(false));
+  $('powx').addEventListener('click', () => setPowOpen(false));
   const seg = (host, list, g, aria) => {
     list.forEach((n, i) => { const b = document.createElement('button'); b.className = 'qf'; b.textContent = n; b.dataset.i = i; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', aria(n)); host.appendChild(b); });
     host.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { setGlobal(g, mid(+b.dataset.i, list.length)); renderPow(); } });
