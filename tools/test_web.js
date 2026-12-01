@@ -6,7 +6,9 @@ const fs = require('fs');
 
 const dir = path.resolve(__dirname, '../dist/local');
 const shotDir = process.argv[2] || '/tmp';
+const SERVED = [];    // (v93.1: what the pages asked the server for)
 const server = http.createServer((req, res) => {
+  SERVED.push(req.url);
   if (req.url.includes('favicon')) { res.writeHead(204); return res.end(); }
   const f = path.join(dir, decodeURIComponent(req.url.split('?')[0]).replace(/^\/$/, '/index.html'));
   if (!f.startsWith(dir) || !fs.existsSync(f)) { if (!req.url.includes('favicon')) console.error('404', req.url); res.writeHead(404); return res.end(); }
@@ -2747,13 +2749,13 @@ function testWav(bpm, bars, variant) {
   // is there; the worklet loaded at this version's address
   {
     const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    const urls = [];
-    pg.on('request', r => { if (/impakt-worklet\.js/.test(r.url())) urls.push(r.url().replace(/^.*\//, '')); });
+    const s0 = SERVED.length;
     await pg.goto('http://localhost:8765/index.html'); await pg.waitForTimeout(800);
     await pg.click('#pow');
     let pi = null;
     for (let k = 0; k < 40 && !(pi && pi[0] > 0.5); k++) { await pg.waitForTimeout(100); pi = await pg.evaluate(() => window.__impakt.ui.powI); }
     const ver = await pg.evaluate(() => IMPAKT_VERSION);
+    const urls = SERVED.slice(s0).filter(u => /impakt-worklet\.js/.test(u)).map(u => u.replace(/^\//, ''));
     ok('v93.1: POW! as the first gesture (the audio starting): the run plays; the worklet at this version\'s address', !!(pi && pi[0] > 0.5 && pi[3] >= 2) && urls.length >= 1 && urls.every(u => u === 'impakt-worklet.js?v=' + ver),
       JSON.stringify({ pi, urls, ver }));
     await pg.close();
