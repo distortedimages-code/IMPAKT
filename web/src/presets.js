@@ -59,7 +59,8 @@ const IMPAKT_PRESETS = (() => {
   const shf = n => pick(['OFF', '-12', '-7', '-5', '-3', '-1', '-10c', '+10c', '+1', '+3', '+5', '+7', '+12'], n, 'shift');
   const bass = x => Math.log(x) / Math.log(4);
   const PROGS = ['OFF', 'AEON', 'DUSK', 'TIDE', 'VAMP', 'DAWN', 'FALL', 'RISE', '4THS', 'AMBR', 'SLIP', 'MEDI',
-    'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN↓', 'TIN↑', 'MIRR', 'WALK'];
+    'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN↓', 'TIN↑', 'MIRR',
+    'NAPL', 'VEIL', 'LIFT', 'ANDA', 'HAZE', 'DORN', 'NOIR', 'STAIR', 'WALK'];
   const pg = n => { const i = PROGS.indexOf(n); if (i < 0) throw new Error('prog ' + n); return ix(i, PROGS.length); };
   // v59: HARM (HALO, STRUM), STRUM's materials and directions, CHOIR's vowels (a: 0 MM .. 1 EE), parts, the SPACE's shimmer
   const hm = n => pick(['FREE', 'PURE', 'LEAD'], n, 'harm');
@@ -233,7 +234,7 @@ const IMPAKT_PRESETS = (() => {
     // v71: FUZZ's SUB side (the octaver: one octave down, two, PURE .. GRIT, its path: ix(i, 2), 1 = into the fuzz);
     // HALO's SUB, where it sits (ix(i, 3): 0 AUTO, between 45 and 90 Hz, 1 the note itself, 2 an octave down) and
     // (v72) its harmonics (pres: 0 a pure sine)
-    zs1: P.S1, zs2: P.S2, zgr: P.S3, zpt: P.S4, soct: P.S1, pres: P.S2,
+    zs1: P.S1, zs2: P.S2, zgr: P.S3, zpt: P.S4, soct: P.S1, pres: P.S2, fan: P.S3,
     // v73: FUZZ's circuit (cir())
     zc: P.S5,
     // v74: CUBE's sides: OSC (B's interval: iv(), detune: cdt(), place against A's: co(), level; UNIS: cun(); SET stays
@@ -1025,6 +1026,16 @@ const IMPAKT_PRESETS = (() => {
     ['CLARK', 'TURNING DUST', { D: .7, a: ch('11TH'), b: pg('FALL'), c: .9, d: .95, e: .7, sw: .4, df: .45, ai: .3, wd: .9, bt: .2, rv: .45, vari: .3, drop: .3 }],
     // v71: SUB, a pure sine under the lowest note (AUTO: between 45 and 90 Hz)
     ['AFX', 'RHUBARB DEPTHS', { D: .85, a: ch('9TH'), b: pg('AEON'), c: .15, d: .1, e: .25, sw: .8, df: .35, ai: .4, wd: .75, rv: .45, sub: .7, soct: ix(0, 3), dtun: .2 }],
+    // v94: the written progressions (16 chords, a note held through them), voice-led (LEAD), most opening each chord
+    // out of one note (fan: FAN, 30 ms .. 4 s: .47 ≈ 0.3 s, .62 ≈ 0.6 s)
+    ['OPN', 'ONE NOTE BLOOM', { D: .7, a: ch('11TH'), b: pg('NAPL'), c: .55, d: .3, e: .25, sw: .55, fan: .62, harm: hm('LEAD'), df: .3, ai: .2, wd: .7, rv: .45, shen: .2 }],
+    ['BOC', 'VEILED PEDAL', { D: .75, a: ch('9TH'), b: pg('VEIL'), c: .45, d: .35, e: .2, sw: .65, fan: .55, gl: .35, harm: hm('LEAD'), df: .55, ai: .25, wd: .65, rv: .4, dtun: .3 }],
+    ['OPN', 'LIFTED FIFTH', { D: .7, a: ch('9TH'), b: pg('LIFT'), c: .6, d: .5, e: .35, sw: .5, fan: .5, harm: hm('LEAD'), df: .25, ai: .15, wd: .75, rv: .45 }],
+    ['AFX', 'ANDALUSIAN DUSK', { D: .65, a: ch('9TH'), b: pg('ANDA'), c: .5, d: .45, e: .2, sw: .45, gl: .3, fan: .45, harm: hm('LEAD'), df: .35, wd: .6, rv: .35 }],
+    ['BOC', 'HAZE ROUND', { D: .7, a: ch('9TH'), b: pg('HAZE'), c: .5, d: .25, e: .3, sw: .6, fan: .5, harm: hm('LEAD'), df: .6, ai: .3, wd: .6, rv: .4, dtun: .35, drop: .15 }],
+    ['PLAID', 'DORIAN FLOAT', { D: .65, a: ch('11TH'), b: pg('DORN'), c: .55, d: .7, e: .3, sw: .45, gl: .4, fan: .4, harm: hm('LEAD'), df: .2, wd: .7, rv: .4 }],
+    ['CLARK', 'NOIR LINE', { D: .7, a: ch('9TH'), b: pg('NOIR'), c: .4, d: .55, e: .15, sw: .5, gl: .5, harm: hm('LEAD'), df: .3, ai: .1, wd: .55, rv: .45, fq: .62 }],
+    ['AE', 'STAIR BUILD', { D: .6, a: ch('9TH'), b: pg('STAIR'), c: .65, d: .62, e: .4, sw: .35, fan: .35, harm: hm('LEAD'), df: .2, wd: .8, rv: .4 }],
   ],
   // ------------------------------------------------------------------ BREAK: the break slicer
   // (ways of playing the loops the user loads: which slot is the track's, a preset leaves it; SWAP reaches the others)
@@ -1196,6 +1207,9 @@ const IMPAKT_PRESETS = (() => {
     ['B12', 'ELECTRO NYLON', { D: .5, a: ch('7TH'), b: pg('TURN'), c: .35, d: .2, e: dir('D/U'), harm: hm('LEAD'), humn: .25, ring: .4, matl: mat('NYLON'), pick: .5, brit: .5, body: .7, dl: .2 }],
     ['AFX', 'AVRIL PEDAL', { D: .6, a: ch('ADD9'), b: pg('PEDL'), c: .4, d: .32, e: dir('D/U'), harm: hm('LEAD'), humn: .3, ring: .5, matl: mat('NYLON'), pick: .4, brit: .45, body: .8, rv: .3 }],
     ['SQPR', 'FUSION RAKE', { D: .45, a: ch('11TH'), b: pg('CADN'), c: .45, d: .16, e: dir('D/U'), harm: hm('LEAD'), humn: .35, ring: .35, matl: mat('ELEC'), pick: .55, brit: .6, mute: .1, rt: 4, rc: 2 }],
+    // v94: a written progression on strings
+    ['AFX', 'NEAPOLITAN HARP', { D: .7, a: ch('9TH'), b: pg('NAPL'), c: .45, d: .6, e: dir('D/U'), harm: hm('LEAD'), humn: .2, ring: .8, matl: mat('HARP'), pick: .35, brit: .55, body: .6, wd: .6, rv: .4 }],
+    ['BOC', 'ANDALUSIAN NYLON', { D: .55, a: ch('7TH'), b: pg('ANDA'), c: .4, d: .3, e: dir('D/U'), harm: hm('LEAD'), humn: .3, ring: .55, matl: mat('NYLON'), pick: .4, brit: .45, body: .8, rv: .3 }],
   ],
   // ------------------------------------------------------------------ CHOIR: a sung voice, its ribbon, its space
   // a VOWL (vow: MM OO OH AH EH EE) · b GLID · c BRTH · d VIBR · e SING (1 .. 4 singers) · D the fade

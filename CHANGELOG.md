@@ -1,5 +1,22 @@
 # Versions d'IMPAKT
 
+## 0.94.0
+
+- **Huit progressions écrites** dans PROG (HALO et STRUM) : NAPL, VEIL, LIFT, ANDA, HAZE, DORN, NOIR et STAIR, de
+  16 accords chacune (quatre tours d'une boucle dont les couleurs changent d'un tour à l'autre).
+  - Elles sont écrites accord par accord, dans la tonalité de la note du trig, et sortent exprès d'une seule gamme :
+    napolitain, ♭vii mineur, iv mineur en majeur, accords empruntés.
+  - Chacune garde **une note tenue dans tous ses accords**, comme dans « one note blooms into 11 voices ». NAPL est
+    cette progression-là : C, D♭maj7, B♭m9, B♭m(add9), puis D♭maj9, B♭m11, D♭maj7(♯11)…
+  - **CHRD** en devient la densité (de 3 à 6 notes : la fondamentale, la tierce et la note tenue d'abord).
+  - L'écran nomme l'accord joué (D♭ MAJ7(#11), B♭ MIN9…).
+- **FAN** (HALO, page VOICE, à côté de GLID) : chaque nouvel accord part d'une seule note (une note qu'il partage avec
+  le précédent, sinon sa fondamentale) et s'ouvre en glissant vers ses notes, de 30 ms à 4 s. **WIDE** passe sur la
+  page AGE.
+- **10 presets de plus** : huit HALO (ONE NOTE BLOOM, VEILED PEDAL, LIFTED FIFTH, ANDALUSIAN DUSK, HAZE ROUND, DORIAN
+  FLOAT, NOIR LINE, STAIR BUILD) et deux STRUM (NEAPOLITAN HARP, ANDALUSIAN NYLON).
+- Les projets et presets enregistrés gardent leur progression (la liste a grandi avant WALK).
+
 ## 0.93.1
 
 - **POW!** : un appui fait au moment où le son démarre (le premier geste dans la page web) n'est plus perdu ; il

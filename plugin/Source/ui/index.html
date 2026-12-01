@@ -1670,7 +1670,7 @@ canvas { min-width: 0; min-height: 0; }
   </div>
 </div>
 <script>
-const IMPAKT_VERSION = "0.93.1";
+const IMPAKT_VERSION = "0.94.0";
 const MAC_CMD = "rm -rf ~/Library/Audio/Plug-Ins/VST3/IMPAKT.vst3 ~/Library/Audio/Plug-Ins/Components/IMPAKT.component; sudo sh -c 'cd /Library/Audio/Plug-Ins; for f in VST3/IMPAKT.vst3 Components/IMPAKT.component /Applications/IMPAKT.app \"/Library/Application Support/IMPAKT\"; do [ -e \"$f\" ] && xattr -cr \"$f\"; done; for f in VST3/IMPAKT.vst3 Components/IMPAKT.component /Applications/IMPAKT.app; do [ -e \"$f\" ] && codesign --force --deep --sign - \"$f\" 2>/dev/null; done; killall -9 AudioComponentRegistrar 2>/dev/null; true'; auval -v aumu Imp8 Impk > /tmp/impakt-auval.txt 2>&1 && echo \"IMPAKT est pr\u00eat.\" || echo \"L'Audio Unit ne passe pas : le d\u00e9tail est dans /tmp/impakt-auval.txt\"";
 const WASM_B64 = "";
 const WASM_SIMD_B64 = "";
@@ -1743,7 +1743,8 @@ const IMPAKT_PRESETS = (() => {
   const shf = n => pick(['OFF', '-12', '-7', '-5', '-3', '-1', '-10c', '+10c', '+1', '+3', '+5', '+7', '+12'], n, 'shift');
   const bass = x => Math.log(x) / Math.log(4);
   const PROGS = ['OFF', 'AEON', 'DUSK', 'TIDE', 'VAMP', 'DAWN', 'FALL', 'RISE', '4THS', 'AMBR', 'SLIP', 'MEDI',
-    'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN\u2193', 'TIN\u2191', 'MIRR', 'WALK'];
+    'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN\u2193', 'TIN\u2191', 'MIRR',
+    'NAPL', 'VEIL', 'LIFT', 'ANDA', 'HAZE', 'DORN', 'NOIR', 'STAIR', 'WALK'];
   const pg = n => { const i = PROGS.indexOf(n); if (i < 0) throw new Error('prog ' + n); return ix(i, PROGS.length); };
   // v59: HARM (HALO, STRUM), STRUM's materials and directions, CHOIR's vowels (a: 0 MM .. 1 EE), parts, the SPACE's shimmer
   const hm = n => pick(['FREE', 'PURE', 'LEAD'], n, 'harm');
@@ -1917,7 +1918,7 @@ const IMPAKT_PRESETS = (() => {
     // v71: FUZZ's SUB side (the octaver: one octave down, two, PURE .. GRIT, its path: ix(i, 2), 1 = into the fuzz);
     // HALO's SUB, where it sits (ix(i, 3): 0 AUTO, between 45 and 90 Hz, 1 the note itself, 2 an octave down) and
     // (v72) its harmonics (pres: 0 a pure sine)
-    zs1: P.S1, zs2: P.S2, zgr: P.S3, zpt: P.S4, soct: P.S1, pres: P.S2,
+    zs1: P.S1, zs2: P.S2, zgr: P.S3, zpt: P.S4, soct: P.S1, pres: P.S2, fan: P.S3,
     // v73: FUZZ's circuit (cir())
     zc: P.S5,
     // v74: CUBE's sides: OSC (B's interval: iv(), detune: cdt(), place against A's: co(), level; UNIS: cun(); SET stays
@@ -2709,6 +2710,16 @@ const IMPAKT_PRESETS = (() => {
     ['CLARK', 'TURNING DUST', { D: .7, a: ch('11TH'), b: pg('FALL'), c: .9, d: .95, e: .7, sw: .4, df: .45, ai: .3, wd: .9, bt: .2, rv: .45, vari: .3, drop: .3 }],
     // v71: SUB, a pure sine under the lowest note (AUTO: between 45 and 90 Hz)
     ['AFX', 'RHUBARB DEPTHS', { D: .85, a: ch('9TH'), b: pg('AEON'), c: .15, d: .1, e: .25, sw: .8, df: .35, ai: .4, wd: .75, rv: .45, sub: .7, soct: ix(0, 3), dtun: .2 }],
+    // v94: the written progressions (16 chords, a note held through them), voice-led (LEAD), most opening each chord
+    // out of one note (fan: FAN, 30 ms .. 4 s: .47 \u2248 0.3 s, .62 \u2248 0.6 s)
+    ['OPN', 'ONE NOTE BLOOM', { D: .7, a: ch('11TH'), b: pg('NAPL'), c: .55, d: .3, e: .25, sw: .55, fan: .62, harm: hm('LEAD'), df: .3, ai: .2, wd: .7, rv: .45, shen: .2 }],
+    ['BOC', 'VEILED PEDAL', { D: .75, a: ch('9TH'), b: pg('VEIL'), c: .45, d: .35, e: .2, sw: .65, fan: .55, gl: .35, harm: hm('LEAD'), df: .55, ai: .25, wd: .65, rv: .4, dtun: .3 }],
+    ['OPN', 'LIFTED FIFTH', { D: .7, a: ch('9TH'), b: pg('LIFT'), c: .6, d: .5, e: .35, sw: .5, fan: .5, harm: hm('LEAD'), df: .25, ai: .15, wd: .75, rv: .45 }],
+    ['AFX', 'ANDALUSIAN DUSK', { D: .65, a: ch('9TH'), b: pg('ANDA'), c: .5, d: .45, e: .2, sw: .45, gl: .3, fan: .45, harm: hm('LEAD'), df: .35, wd: .6, rv: .35 }],
+    ['BOC', 'HAZE ROUND', { D: .7, a: ch('9TH'), b: pg('HAZE'), c: .5, d: .25, e: .3, sw: .6, fan: .5, harm: hm('LEAD'), df: .6, ai: .3, wd: .6, rv: .4, dtun: .35, drop: .15 }],
+    ['PLAID', 'DORIAN FLOAT', { D: .65, a: ch('11TH'), b: pg('DORN'), c: .55, d: .7, e: .3, sw: .45, gl: .4, fan: .4, harm: hm('LEAD'), df: .2, wd: .7, rv: .4 }],
+    ['CLARK', 'NOIR LINE', { D: .7, a: ch('9TH'), b: pg('NOIR'), c: .4, d: .55, e: .15, sw: .5, gl: .5, harm: hm('LEAD'), df: .3, ai: .1, wd: .55, rv: .45, fq: .62 }],
+    ['AE', 'STAIR BUILD', { D: .6, a: ch('9TH'), b: pg('STAIR'), c: .65, d: .62, e: .4, sw: .35, fan: .35, harm: hm('LEAD'), df: .2, wd: .8, rv: .4 }],
   ],
   // ------------------------------------------------------------------ BREAK: the break slicer
   // (ways of playing the loops the user loads: which slot is the track's, a preset leaves it; SWAP reaches the others)
@@ -2880,6 +2891,9 @@ const IMPAKT_PRESETS = (() => {
     ['B12', 'ELECTRO NYLON', { D: .5, a: ch('7TH'), b: pg('TURN'), c: .35, d: .2, e: dir('D/U'), harm: hm('LEAD'), humn: .25, ring: .4, matl: mat('NYLON'), pick: .5, brit: .5, body: .7, dl: .2 }],
     ['AFX', 'AVRIL PEDAL', { D: .6, a: ch('ADD9'), b: pg('PEDL'), c: .4, d: .32, e: dir('D/U'), harm: hm('LEAD'), humn: .3, ring: .5, matl: mat('NYLON'), pick: .4, brit: .45, body: .8, rv: .3 }],
     ['SQPR', 'FUSION RAKE', { D: .45, a: ch('11TH'), b: pg('CADN'), c: .45, d: .16, e: dir('D/U'), harm: hm('LEAD'), humn: .35, ring: .35, matl: mat('ELEC'), pick: .55, brit: .6, mute: .1, rt: 4, rc: 2 }],
+    // v94: a written progression on strings
+    ['AFX', 'NEAPOLITAN HARP', { D: .7, a: ch('9TH'), b: pg('NAPL'), c: .45, d: .6, e: dir('D/U'), harm: hm('LEAD'), humn: .2, ring: .8, matl: mat('HARP'), pick: .35, brit: .55, body: .6, wd: .6, rv: .4 }],
+    ['BOC', 'ANDALUSIAN NYLON', { D: .55, a: ch('7TH'), b: pg('ANDA'), c: .4, d: .3, e: dir('D/U'), harm: hm('LEAD'), humn: .3, ring: .55, matl: mat('NYLON'), pick: .4, brit: .45, body: .8, rv: .3 }],
   ],
   // ------------------------------------------------------------------ CHOIR: a sung voice, its ribbon, its space
   // a VOWL (vow: MM OO OH AH EH EE) \u00B7 b GLID \u00B7 c BRTH \u00B7 d VIBR \u00B7 e SING (1 .. 4 singers) \u00B7 D the fade
@@ -3224,7 +3238,7 @@ const IMPAKT_PRESETS = (() => {
 if (typeof module !== 'undefined') module.exports = IMPAKT_PRESETS;
 
 // generated by tools/preset_levels.js: track VOL per factory preset (common loudness, per-family offsets)
-const IMPAKT_PRESET_VOL = {"BD\u00B7VA":[0.284,0.315,0.453,0.291,0.385,0.37,0.308,0.307,0.313,0.337,0.213,0.528,0.353,0.362,0.313,0.298,0.159,0.491,0.513,0.39],"BD\u00B7FM":[0.681,0.576,0.529,0.406,0.397,0.533,0.592,0.632,0.627,0.735,0.624,0.414,0.346,0.529,0.609,0.68,0.661,0.588,0.515,0.867],"SD\u00B7VA":[0.681,0.723,1,0.951,0.34,0.62,1,0.328,0.691,1,0.648,0.826,1,0.286,0.441,0.641,0.645,1,0.928,0.542],"SD\u00B7FM":[0.539,0.61,0.588,0.603,0.4,0.507,0.6,0.764,0.529,0.486,0.386,0.611,0.881,0.542,0.503,0.582,0.472,0.945,0.672,0.589],"HH\u00B7MT":[0.604,0.33,0.881,0.909,0.283,0.136,0.428,0.48,0.273,1,0.573,0.609,0.59,0.572,0.558,0.289,0.871,1,0.381,0.761],"CP\u00B7NZ":[0.304,0.643,0.463,0.469,0.395,0.195,0.602,0.379,0.282,0.261,0.638,0.53,0.321,0.741,0.675,0.195,0.215,0.291,0.276,0.47],"FM\u00B7X":[0.186,0.566,0.188,0.462,0.373,0.224,0.15,0.382,0.373,0.114,0.444,0.374,0.164,0.456,0.548,0.253,0.522,0.654,0.125,0.246],"NOISE":[0.198,0.121,0.168,0.485,0.229,0.405,0.413,0.405,0.281,0.323,0.188,0.361,0.302,0.266,0.113,0.32,0.343,0.254,0.454,0.113],"IMPLS":[0.771,0.561,0.305,0.773,0.232,0.352,0.824,0.357,0.494,0.755,0.822,0.238,0.975,0.514,1,0.153,0.18,0.377,0.478,0.7],"SY\u00B7RAW":[0.32,0.215,0.166,0.708,0.3,0.255,0.356,0.23,0.592,0.445,0.289,0.58,0.6,0.5,0.263,0.466,0.732,0.139,0.901,0.345],"BYTE":[0.355,0.341,0.532,0.708,0.155,0.267,0.633,0.562,0.312,0.375,0.187,0.616,0.364,0.39,0.657,0.593,0.199,0.625,0.236,0.535],"\u00B5LOOP":[0.585,0.145,0.533,0.226,0.903,0.552,0.175,0.353,0.479,0.396,0.702,0.292,0.397,0.252,0.273,0.981,0.244,0.676,0.493,1],"BUG":[0.538,0.272,0.518,0.455,0.251,0.868,0.37,0.346,0.245,0.734,0.743,0.216,0.426,0.434,0.388,0.827,0.683,0.252,0.451,0.487],"CHAOS":[0.242,0.198,0.858,0.297,0.394,0.56,0.131,0.14,0.259,0.294,0.173,0.197,0.149,0.185,0.173,0.983,0.184,0.847,0.103,0.379],"VOX":[0.322,0.401,0.474,0.218,0.331,0.679,0.379,0.388,0.295,0.712,0.526,0.347,0.389,0.387,0.371,0.438,0.852,0.746,0.213,0.255],"CZ\u00B7PD":[0.614,0.484,0.16,0.314,0.417,0.342,0.398,0.331,0.346,0.398,0.324,0.511,0.21,0.511,0.418,0.41,0.479,0.311,0.55,0.268],"FRACT":[0.685,0.13,0.348,0.75,0.536,0.228,0.204,0.595,0.167,0.887,0.125,0.154,0.311,0.417,0.26,0.324,0.196,0.758,0.456,0.537],"ITERA":[0.504,0.474,0.4,0.475,0.288,0.528,0.679,0.419,0.202,0.364,0.534,0.368,0.487,0.509,0.851,0.65,0.542,0.239,0.624,0.232],"TRIO":[0.383,0.744,0.797,0.485,0.436,0.345,0.7,0.89,0.808,0.535,0.499,0.405,0.381,1,0.942,0.395,0.966,0.409,0.729,0.53],"SINE":[0.402,0.387,0.293,0.496,0.375,0.24,0.271,0.419,0.507,0.489,0.247,0.324,0.507,0.371,0.673,0.491,0.321,0.362,0.379,0.418],"DATA":[0.463,0.3,0.563,0.198,0.215,0.433,0.404,0.24,0.572,0.511,0.472,0.224,0.62,0.525,0.286,0.187,0.645,0.352,0.42,0.414],"FM\u00B7Z":[0.46,0.594,0.535,0.549,0.659,0.732,0.813,0.372,0.45,0.348,0.287,0.371,0.528,0.766,0.392,0.374,0.527,0.721,0.444,0.887],"HARD":[0.491,0.294,0.278,0.259,0.37,0.613,0.33,0.259,0.337,0.301,0.26,0.482,0.598,0.494,0.529,0.569,0.391,0.487,0.28,0.54],"HEX\u00B7BD":[0.315,0.425,0.286,0.456,0.398,0.452,0.435,0.383,0.396,0.43,0.341,0.352,0.329,0.474,0.301,0.34,0.294,0.411,0.54,0.333],"HEX\u00B7SD":[0.39,0.413,0.401,0.609,0.444,0.375,0.483,0.523,0.419,0.489,0.463,0.222,0.384,0.278,0.333,0.518,0.63,0.396,0.455,0.525],"HEX\u00B7TM":[0.42,0.4,0.429,0.466,0.384,0.529,0.356,0.532,0.561,0.584,0.437,0.441,0.639,0.396,0.219,0.557,0.421,0.437,0.386,0.445],"MACRO":[0.411,0.198,0.366,0.492,1,0.214,0.343,1,1,0.759,0.693,0.606,0.429,0.707,0.546,0.632,0.608,0.231,0.303,0.249],"RAM":[],"HALO":[0.452,0.416,0.355,0.385,0.417,0.421,0.337,0.349,0.432,0.256,0.3,0.341,0.311,0.292,0.322,0.366,0.424,0.351,0.308,0.259,0.336],"BREAK":[0.314,0.319,0.433,0.329,0.294,0.256,0.357,0.413,0.357,0.263,0.364,0.285,0.264,0.287,0.293,0.417,0.414,0.263,0.519,0.272],"VERB":[],"ECHO":[],"BEND":[],"TAPE":[],"CODEC":[],"STRUM":[0.461,0.47,0.398,0.443,0.446,0.502,0.573,0.599,0.592,0.427,0.934,0.504,0.302,0.521,0.527,0.269,0.444,0.467,0.496,0.546],"CHOIR":[0.366,0.206,0.301,0.368,0.277,0.125,0.168,0.197,0.181,0.176,0.184,0.325,0.187,0.42,0.316,0.324,0.193,0.313,0.166,0.186],"ALLOY":[0.677,0.431,0.343,0.553,0.446,0.859,0.722,0.618,0.678,0.755,0.889,0.618,0.996,0.676,0.564,0.758,0.443,0.43,0.898,0.827,0.396,0.458,0.434,0.467,0.393,0.924,0.533,0.169],"CHIMERA":[0.667,0.692,0.681,0.68,0.362,0.383,0.4,0.398,0.37,0.328,0.335,0.331,0.249,0.121,0.714,0.354,0.794,0.401,0.387,0.549],"CUBE":[0.479,0.371,0.367,0.364,0.312,0.751,0.291,0.414,0.941,0.223,0.342,0.458,0.407,0.719,0.212,0.252,0.563,0.27,0.288,0.199],"WEST":[0.385,0.387,0.531,0.494,0.447,0.263,0.534,0.192,0.911,0.977,0.29,0.272,0.258,0.284,0.245,0.348,0.357,0.194,0.258,0.964],"HOWL":[0.278,0.346,0.331,0.253,0.257,0.251,0.446,0.395,0.266,0.454,0.319,0.301,0.267,0.293,0.27,0.239,0.246,0.271,0.237,0.245,0.25,0.17,0.28,0.31,0.31,0.34],"MANTRA":[0.399,0.441,0.374,0.513,0.497,0.438,0.592,0.52,0.555,0.758,0.646,0.467,0.476,0.722,0.433,0.417,0.427,0.611],"EPROM":[0.476,0.312,0.406,0.463,0.595,0.821,0.148,0.312,0.443,0.412,0.474,0.411,0.458,0.52,0.279,0.301,0.2,0.163,0.325,0.139,0.353,0.376,0.418,0.18,0.369,0.462]};
+const IMPAKT_PRESET_VOL = {"BD\u00B7VA":[0.284,0.315,0.453,0.291,0.385,0.37,0.308,0.307,0.313,0.337,0.213,0.528,0.353,0.362,0.313,0.298,0.159,0.491,0.513,0.39],"BD\u00B7FM":[0.681,0.576,0.529,0.406,0.397,0.533,0.592,0.632,0.627,0.735,0.624,0.414,0.346,0.529,0.609,0.68,0.661,0.588,0.515,0.867],"SD\u00B7VA":[0.681,0.723,1,0.951,0.34,0.62,1,0.328,0.691,1,0.648,0.826,1,0.286,0.441,0.641,0.645,1,0.928,0.542],"SD\u00B7FM":[0.539,0.61,0.588,0.603,0.4,0.507,0.6,0.764,0.529,0.486,0.386,0.611,0.881,0.542,0.503,0.582,0.472,0.945,0.672,0.589],"HH\u00B7MT":[0.604,0.33,0.881,0.909,0.283,0.136,0.428,0.48,0.273,1,0.573,0.609,0.59,0.572,0.558,0.289,0.871,1,0.381,0.761],"CP\u00B7NZ":[0.304,0.643,0.463,0.469,0.395,0.195,0.602,0.379,0.282,0.261,0.638,0.53,0.321,0.741,0.675,0.195,0.215,0.291,0.276,0.47],"FM\u00B7X":[0.186,0.566,0.188,0.462,0.373,0.224,0.15,0.382,0.373,0.114,0.444,0.374,0.164,0.456,0.548,0.253,0.522,0.654,0.125,0.246],"NOISE":[0.198,0.121,0.168,0.485,0.229,0.405,0.413,0.405,0.281,0.323,0.188,0.361,0.302,0.266,0.113,0.32,0.343,0.254,0.454,0.113],"IMPLS":[0.771,0.561,0.305,0.773,0.232,0.352,0.824,0.357,0.494,0.755,0.822,0.238,0.975,0.514,1,0.153,0.18,0.377,0.478,0.7],"SY\u00B7RAW":[0.32,0.215,0.166,0.708,0.3,0.255,0.356,0.23,0.592,0.445,0.289,0.58,0.6,0.5,0.263,0.466,0.732,0.139,0.901,0.345],"BYTE":[0.355,0.341,0.532,0.708,0.155,0.267,0.633,0.562,0.312,0.375,0.187,0.616,0.364,0.39,0.657,0.593,0.199,0.625,0.236,0.535],"\u00B5LOOP":[0.585,0.145,0.533,0.226,0.903,0.552,0.175,0.353,0.479,0.396,0.702,0.292,0.397,0.252,0.273,0.981,0.244,0.676,0.493,1],"BUG":[0.538,0.272,0.518,0.455,0.251,0.868,0.37,0.346,0.245,0.734,0.743,0.216,0.426,0.434,0.388,0.827,0.683,0.252,0.451,0.487],"CHAOS":[0.242,0.198,0.858,0.297,0.394,0.56,0.131,0.14,0.259,0.294,0.173,0.197,0.149,0.185,0.173,0.983,0.184,0.847,0.103,0.379],"VOX":[0.322,0.401,0.474,0.218,0.331,0.679,0.379,0.388,0.295,0.712,0.526,0.347,0.389,0.387,0.371,0.438,0.852,0.746,0.213,0.255],"CZ\u00B7PD":[0.614,0.484,0.16,0.314,0.417,0.342,0.398,0.331,0.346,0.398,0.324,0.511,0.21,0.511,0.418,0.41,0.479,0.311,0.55,0.268],"FRACT":[0.685,0.13,0.348,0.75,0.536,0.228,0.204,0.595,0.167,0.887,0.125,0.154,0.311,0.417,0.26,0.324,0.196,0.758,0.456,0.537],"ITERA":[0.504,0.474,0.4,0.475,0.288,0.528,0.679,0.419,0.202,0.364,0.534,0.368,0.487,0.509,0.851,0.65,0.542,0.239,0.624,0.232],"TRIO":[0.383,0.744,0.797,0.485,0.436,0.345,0.7,0.89,0.808,0.535,0.499,0.405,0.381,1,0.942,0.395,0.966,0.409,0.729,0.53],"SINE":[0.402,0.387,0.293,0.496,0.375,0.24,0.271,0.419,0.507,0.489,0.247,0.324,0.507,0.371,0.673,0.491,0.321,0.362,0.379,0.418],"DATA":[0.463,0.3,0.563,0.198,0.215,0.433,0.404,0.24,0.572,0.511,0.472,0.224,0.62,0.525,0.286,0.187,0.645,0.352,0.42,0.414],"FM\u00B7Z":[0.46,0.594,0.535,0.549,0.659,0.732,0.813,0.372,0.45,0.348,0.287,0.371,0.528,0.766,0.392,0.374,0.527,0.721,0.444,0.887],"HARD":[0.491,0.294,0.278,0.259,0.37,0.613,0.33,0.259,0.337,0.301,0.26,0.482,0.598,0.494,0.529,0.569,0.391,0.487,0.28,0.54],"HEX\u00B7BD":[0.315,0.425,0.286,0.456,0.398,0.452,0.435,0.383,0.396,0.43,0.341,0.352,0.329,0.474,0.301,0.34,0.294,0.411,0.54,0.333],"HEX\u00B7SD":[0.39,0.413,0.401,0.609,0.444,0.375,0.483,0.523,0.419,0.489,0.463,0.222,0.384,0.278,0.333,0.518,0.63,0.396,0.455,0.525],"HEX\u00B7TM":[0.42,0.4,0.429,0.466,0.384,0.529,0.356,0.532,0.561,0.584,0.437,0.441,0.639,0.396,0.219,0.557,0.421,0.437,0.386,0.445],"MACRO":[0.411,0.198,0.366,0.492,1,0.214,0.343,1,1,0.759,0.693,0.606,0.429,0.707,0.546,0.632,0.608,0.231,0.303,0.249],"RAM":[],"HALO":[0.452,0.416,0.355,0.385,0.417,0.421,0.337,0.349,0.432,0.256,0.3,0.341,0.311,0.292,0.322,0.366,0.424,0.351,0.308,0.259,0.336,0.418,0.404,0.41,0.415,0.394,0.329,0.443,0.39],"BREAK":[0.314,0.319,0.433,0.329,0.294,0.256,0.357,0.413,0.357,0.263,0.364,0.285,0.264,0.287,0.293,0.417,0.414,0.263,0.519,0.272],"VERB":[],"ECHO":[],"BEND":[],"TAPE":[],"CODEC":[],"STRUM":[0.461,0.47,0.398,0.443,0.446,0.502,0.573,0.599,0.592,0.427,0.934,0.504,0.302,0.521,0.527,0.269,0.444,0.467,0.496,0.546,0.494,0.442],"CHOIR":[0.366,0.206,0.301,0.368,0.277,0.125,0.168,0.197,0.181,0.176,0.184,0.325,0.187,0.42,0.316,0.324,0.193,0.313,0.166,0.186],"ALLOY":[0.677,0.431,0.343,0.553,0.446,0.859,0.722,0.618,0.678,0.755,0.889,0.618,0.996,0.676,0.564,0.758,0.443,0.43,0.898,0.827,0.396,0.458,0.434,0.467,0.393,0.924,0.533,0.169],"CHIMERA":[0.667,0.692,0.681,0.68,0.362,0.383,0.4,0.398,0.37,0.328,0.335,0.331,0.249,0.121,0.714,0.354,0.794,0.401,0.387,0.549],"CUBE":[0.479,0.371,0.367,0.364,0.312,0.751,0.291,0.414,0.941,0.223,0.342,0.458,0.407,0.719,0.212,0.252,0.563,0.27,0.288,0.199],"WEST":[0.385,0.387,0.531,0.494,0.447,0.263,0.534,0.192,0.911,0.977,0.29,0.272,0.258,0.284,0.245,0.348,0.357,0.194,0.258,0.964],"HOWL":[0.278,0.346,0.331,0.253,0.257,0.251,0.446,0.395,0.266,0.454,0.319,0.301,0.267,0.293,0.27,0.239,0.246,0.271,0.237,0.245,0.25,0.17,0.28,0.31,0.31,0.34],"MANTRA":[0.399,0.441,0.374,0.513,0.497,0.438,0.592,0.52,0.555,0.758,0.646,0.467,0.476,0.722,0.433,0.417,0.427,0.611],"EPROM":[0.476,0.312,0.406,0.463,0.595,0.821,0.148,0.312,0.443,0.412,0.474,0.411,0.458,0.52,0.279,0.301,0.2,0.163,0.325,0.139,0.353,0.376,0.418,0.18,0.369,0.462]};
 if (typeof module !== 'undefined') module.exports = IMPAKT_PRESET_VOL;
 
 // generated by tools/preset_voicing.js --tone: [HP, LP] in Hz per factory preset (0: off), from where each sound
@@ -3553,10 +3567,13 @@ const fSlot = v => { const s = idx(v, BRK_SLOTS), r = brkResolve(s); return r ==
 const HALO_SHAPES = ['5TH', 'SUS2', 'SUS4', 'TRI', 'ADD9', '7TH', '9TH', '11TH', '6/9', 'QRTL', '5THS', 'CLST'];
 // (v59: the classical ones after MEDI \u2014 a canon, the pop axis, the fifties, a cadence, a turnaround, ii-V-I, the royal road,
 // an epic, a folia, a romanesca, a hymn \u2014, a pedal, the tintinnabuli \u2014 the tonic's chord, a melody walking down or up the
-// scale over it, or round its third as in a mirror \u2014; WALK last)
+// scale over it, or round its third as in a mirror \u2014; v94: eight written ones, 16 chords each, out of any one scale, a
+// note held through them (core/sk_halo.cpp WPROGS); WALK last)
 const HALO_PROGS = ['OFF', 'AEON', 'DUSK', 'TIDE', 'VAMP', 'DAWN', 'FALL', 'RISE', '4THS', 'AMBR', 'SLIP', 'MEDI',
-  'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN\u2193', 'TIN\u2191', 'MIRR', 'WALK'];
-const HALO_PROG_LEN = [1, 4, 4, 2, 2, 4, 4, 4, 7, 4, 4, 3, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 8, 8, 18, 0];
+  'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN\u2193', 'TIN\u2191', 'MIRR',
+  'NAPL', 'VEIL', 'LIFT', 'ANDA', 'HAZE', 'DORN', 'NOIR', 'STAIR', 'WALK'];
+const HALO_PROG_LEN = [1, 4, 4, 2, 2, 4, 4, 4, 7, 4, 4, 3, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 8, 8, 18, 16, 16, 16, 16, 16, 16, 16, 16, 0];
+const HALO_WRITTEN0 = 27;      // (v94: the first written one; CHRD is then how much of each chord)
 const NPROG = HALO_PROGS.length, PROG_WALK = NPROG - 1, NPROG18 = 13;
 const HARMS = ['FREE', 'PURE', 'LEAD'];
 // STRUM (core/sk_strum): its materials, directions; CHOIR (core/sk_choir): its vowels, parts, the SPACE's shimmer
@@ -4505,7 +4522,8 @@ const prismSide = () => !ui.all && (ramSide(ui.t) === 1 || ramSide(ui.t) === 2);
 const prismPage = () => ramSide(ui.t) === 1 ? 'OSC' : 'SPEC';
 // HALO switched to VOICE, TONE or AGE, STRUM to PLAY, STRING or AGE, CHOIR to VOICE or SPACE: their other knobs (F stays
 // the switch; an AGE page leaves its last places empty)
-const HALO_VOICE_PS = [P.HSWL, P.HGLD, P.HMOD, P.HINV, P.HARM, P.HDRF, P.HWID];
+// (v94: FAN beside GLID, S3: one note opening into each chord; WIDE onto AGE)
+const HALO_VOICE_PS = [P.HSWL, P.HGLD, P.S3, P.HMOD, P.HINV, P.HARM, P.HDRF];
 // (v71: SUB an oscillator under the lowest note, where it sits and (v72) its harmonics beside it, on a row of their
 // own; VIB and WARM onto AGE)
 const HALO_TONE_PS = [P.HAIR, P.HUNI, P.HCUT, P.HOPN, P.HSUB, P.S1, P.S2];
@@ -4513,7 +4531,7 @@ const STRUM_PLAY_PS = [P.HMOD, P.HINV, P.HARM, P.SHUM, P.SACC, P.SRNG, P.HWID];
 const STRUM_STR_PS = [P.SMAT, P.SPCK, P.SDMP, P.SBDY, P.SMUT, P.SDBL, P.SSTF];
 const CHOIR_VOICE_PS = [P.CSWL, P.CFRM, P.CEFF, P.CVRT, P.CPRT, P.CSCP, P.CDRF];
 const CHOIR_SPACE_PS = [P.CSPC, P.CSIZ, P.CDCY, P.CDMP, P.CMOD, P.CSHM, P.CPRE];
-const HALO_AGE_PS = [P.GDTN, P.GVAR, P.GSHN, P.GDRP, P.HVIB, P.HWRM, null];
+const HALO_AGE_PS = [P.GDTN, P.GVAR, P.GSHN, P.GDRP, P.HVIB, P.HWRM, P.HWID];
 const STRUM_AGE_PS = [P.SAIR, P.GDTN, P.GVAR, P.GSHN, P.GDRP, null, null];
 const HALO_VOICE_PAGE = { id: 'SYN', side: 'VOICE', ps: [...HALO_VOICE_PS, P.F] }, HALO_TONE_PAGE = { id: 'SYN', side: 'TONE', ps: [...HALO_TONE_PS, P.F] };
 const STRUM_PLAY_PAGE = { id: 'SYN', side: 'PLAY', ps: [...STRUM_PLAY_PS, P.F] }, STRUM_STR_PAGE = { id: 'SYN', side: 'STRING', ps: [...STRUM_STR_PS, P.F] };
@@ -4637,7 +4655,10 @@ const SIDE_N = { [HALO_M]: 4, [STRUM_M]: 4, [CHOIR_M]: 3, [ALLOY_M]: 6, [CHIM_M]
 // v71: HALO's SUB, where it sits under the lowest note (S1; v72: AUTO, between 45 and 90 Hz, NOTE, the note itself,
 // -1 OCT, an octave down; v71's -1 OCT becomes AUTO, its -2 OCT -1 OCT) and (v72) PRES, its harmonics over it (S2; v71's
 // SINE / TRI switch: PURE / 75 %); FUZZ's SUB side (S1 .. S4: FXK)
-SIDE_META[HALO_M] = [k('SOCT', fL(['AUTO', 'NOTE', '\u22121 OCT']), 3), k('PRES', v => v < 0.005 ? 'PURE' : fPct(v))];
+SIDE_META[HALO_M] = [k('SOCT', fL(['AUTO', 'NOTE', '\u22121 OCT']), 3), k('PRES', v => v < 0.005 ? 'PURE' : fPct(v)),
+  // v94: FAN: a new chord's notes start on one note (one it shares with the last, else its root) and open out over
+  // 30 ms .. 4 s (core haloAssign)
+  Object.assign(k('FAN', v => v <= 0.002 ? 'OFF' : fTime(0.03 * Math.pow(133, v))), { sc: ['OFF', '4s'] })];
 SIDE_META[HALO_M][1].sc = ['PURE', 'RICH'];
 SIDE_OWN[FUZZ_M] = [P.S1, P.S2, P.S3, P.S4, P.S5];
 SIDE_N[STENCIL_M] = 3; SIDE_OWN[STENCIL_M] = [P.S1, P.S2, P.S3, P.S4, P.S5, P.S6, P.S7];      // (v83: MAIN MORE SPACE)
@@ -5156,6 +5177,7 @@ function paramMeta(t, p) {
   if (m === CHIM_M) { const r = chimMeta(t, p); if (r) return r; }
   if (m === CUBE_M) { const r = cubeMeta(t, p); if (r) return r; }
   if (m === EPROM_M) { const r = epromMeta(t, p); if (r) return r; }
+  if ((m === HALO_M || m === STRUM_M) && p === P.A) { const r = haloChrdMeta(t); if (r) return r; }
   if (m === WEST_M) { const r = westMeta(t, p); if (r) return r; }
   if (isSide(p)) return sideMeta(t, m, p);
   // TRIO: in SYNC and PMOD the C knob is the envelope sweep; on LP the track filter is its 4-pole
@@ -5474,6 +5496,7 @@ function migrate(s) {
   if (r && !r.v83) toV83(r);
   if (r && !r.v90) toV90(r);
   if (r && !r.v92) toV92(r);
+  if (r && !r.v94) toV94(r);
   return r;
 }
 // v92: EPROM's FMT (EXP / LIN, now EXP / LIN / TZ) and SIDE (three sides, now four) onto their new steps; its SCAN places
@@ -5495,6 +5518,27 @@ function v92Track(t) {
     if (onto && m !== EPROM_M) { for (let q = 14; q < 21; q++) if (!(SQ(q) in l)) l[SQ(q)] = MACH[EPROM_M].sd[q]; }
     v92Places(l, true);
   }
+}
+// v94: PROG's list grew (eight written progressions before WALK): a HALO or STRUM track's PROG (and its locks) onto
+// the new grid; HALO's FAN (S3: what another machine left there) at rest
+const progV94 = v => { const i = idx(v, 28); return mid(i === 27 ? PROG_WALK : i, NPROG); };
+function v94Track(t) {
+  const m = mof(t.p[P.MACH]);
+  if (m === HALO_M || m === STRUM_M) t.p[P.B] = progV94(t.p[P.B]);
+  if (m === HALO_M) t.p[SQ(2)] = 0;
+  for (const st of t.steps || []) {
+    const l = st && st.l; if (!l) continue;
+    const sm = P.MACH in l ? mof(l[P.MACH]) : m;
+    if (sm !== HALO_M && sm !== STRUM_M) continue;
+    if (P.B in l) l[P.B] = progV94(l[P.B]);
+    if (sm === HALO_M && P.MACH in l && m !== HALO_M) l[SQ(2)] = 0;
+    else if (sm === HALO_M && SQ(2) in l) l[SQ(2)] = 0;
+  }
+}
+function toV94(s) {
+  for (const t of s.tracks) v94Track(t);
+  for (const pt of s.pats || []) if (pt && pt.tracks) for (const t of pt.tracks) v94Track(t);
+  s.v94 = 1;
 }
 function toV92(s) {
   for (const t of s.tracks) v92Track(t);
@@ -5830,7 +5874,8 @@ function toV18(s) {
 }
 // v18 -> v19 (v59): PROG's list grew (the classical progressions, the pedal and the tintinnabuli, before WALK) and HALO's
 // switch a third side (TONE): a HALO track's PROG and F, and their locks, onto the new grids (in its patterns too)
-const progV19 = v => { const i = idx(v, NPROG18); return mid(i === NPROG18 - 1 ? PROG_WALK : i, NPROG); };
+// (onto the 28 of v59 .. v93: v94's step takes them on)
+const progV19 = v => { const i = idx(v, NPROG18); return mid(i === NPROG18 - 1 ? 27 : i, 28); };
 const sideV19 = v => mid(idx(v, 2), 3);
 function v19Track(t) {
   const m = mof20(t.p[P.MACH]);
@@ -6002,7 +6047,7 @@ function patFix(s) {
   for (const t of s.tracks) { if (!Array.isArray(t.steps)) t.steps = []; while (t.steps.length < NSTEP) t.steps.push({ on: 0, l: {} }); }
 }
 // the project as it is saved (its patterns packed)
-const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, pats: state.pats.map(patPack) }));
+const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, pats: state.pats.map(patPack) }));
 
 // GLITCH's RAND moves the tracks marked r (rx = 0): their mask, for the engine
 const rMask = s => s.tracks.reduce((m, t, i) => m | (t.rx ? 0 : 1 << i), 0) / 255;
@@ -8314,8 +8359,17 @@ const destPreset = x => {
   // (v83: one of v82's: SIDE on six pages, CAB and BOW at their defaults)
   if (x.m === HOWL_M && !x.h83) { const p = Object.assign({}, x.p); v83Places(p, false); x = Object.assign({}, x, { p, h83: 1 }); }
   // (v90: one saved before the modulators: its LFO destinations onto the grid of 256, after any older conversion below)
-  if (!x.m90) { const y = x.dv === SV ? x : destPreset0(x), p = Object.assign({}, y.p); for (const q of V90_DEST) if (q in p) p[q] = dest90(p[q]); return Object.assign({}, y, { p, m90: 1 }); }
-  return destPreset0(x);
+  let y = x;
+  if (!x.m90) { const z = x.dv === SV ? x : destPreset0(x), p = Object.assign({}, z.p); for (const q of V90_DEST) if (q in p) p[q] = dest90(p[q]); y = Object.assign({}, z, { p, m90: 1 }); }
+  else y = destPreset0(x);
+  // (v94: a HALO or STRUM preset saved before the written progressions: PROG onto the new grid, HALO's FAN at rest)
+  if (!y.p94 && (y.m === HALO_M || y.m === STRUM_M)) {
+    const p = Object.assign({}, y.p);
+    if (P.B in p) p[P.B] = progV94(p[P.B]);
+    if (y.m === HALO_M) p[SQ(2)] = 0;
+    y = Object.assign({}, y, { p, p94: 1 });
+  }
+  return y;
 };
 const destPreset0 = x => {
   if (x.dv === SV) return x;
@@ -8492,7 +8546,7 @@ function savePreset(name) {
   const p = {};
   for (const k of ownedParams(m)) p[k] = tr.p[k];
   const old = userPresets.findIndex(x => x.m === m && x.name === name);
-  const entry = { m, name, p, dv: SV, m90: 1, ...(m === WEST_M ? { wst: 1 } : {}), ...(m === HOWL_M ? { h82: 1, h83: 1 } : {}) };
+  const entry = { m, name, p, dv: SV, m90: 1, p94: 1, ...(m === WEST_M ? { wst: 1 } : {}), ...(m === HOWL_M ? { h82: 1, h83: 1 } : {}) };
   if (old >= 0) userPresets[old] = entry; else userPresets.unshift(entry);
   presetStore.save();
   tr.pre = { m, kind: 'u', name };
@@ -8525,7 +8579,7 @@ function renamePreset(ref, name) {
 function updatePreset(ref) {
   const tr = trk();
   for (const k of ownedParams(ref.m)) ref.p[k] = tr.p[k];
-  ref.dv = SV; ref.m90 = 1;
+  ref.dv = SV; ref.m90 = 1; ref.p94 = 1;
   tr.pre = { m: ref.m, kind: 'u', name: ref.name };
   presetStore.save(); touched();
 }
@@ -8552,7 +8606,7 @@ function startSound(m) {
 const kitRound = v => Math.round(v * 1e5) / 1e5;
 function kitSnapshot(withPattern) {
   // (the sounds and the master, with the pattern playing when asked: never the project's other patterns)
-  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, pats: null, chain: null })));
+  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, pats: null, chain: null })));
   delete s.pats; delete s.chain; delete s.pat; delete s.pmode; delete s.pchg;
   s.g = s.g.map(kitRound); s.g[G.LOOP] = 0;
   s.tracks.forEach(t => {
@@ -11278,6 +11332,14 @@ function drawOverview(now) {
 // HALO's screen: the chord's name, the progression's step and the scale on top; under them the voices on a piano roll
 // (C1 to C7): a bar per note, as high as it sounds, the copy an octave up as it fades in (SPRD, INV), the root marked;
 // the scale's notes along the bottom
+// v94: CHRD on a written progression: how much of each chord (its root, third and held note first), as many notes
+// as the shape it stands on (core SHAPE_N)
+const HALO_SHAPE_N = [3, 3, 3, 3, 4, 4, 5, 6, 5, 4, 4, 4];
+function haloChrdMeta(t) {
+  const pv = t === ui.t ? shownValue(P.B).v : state.tracks[t].p[P.B], pr = idx(pv, NPROG);
+  if (pr < HALO_WRITTEN0 || pr >= PROG_WALK) return null;
+  return k('CHRD', v => HALO_SHAPE_N[idx(v, 12)] + ' NOTES', 12);
+}
 function haloChordName(notes, shape) {
   // (the screen's font is all capitals: MIN / MAJ spelled out, -5 for a flat fifth)
   if (!notes.length) return '\u2014';
@@ -11297,6 +11359,7 @@ function haloChordName(notes, shape) {
     else if (has(9)) q = (min ? 'MIN' : '') + (has(2) ? '6/9' : '6');
     else q = (min ? 'MIN' : 'MAJ') + (ext === 9 ? ' ADD9' : ext === 11 ? ' ADD11' : '');
     if (maj && has(8) && !has(7)) q += '+5';
+    if (maj && has(6)) q += '(#11)';
     if (has(1)) q += '(-9)';
   }
   return root + (q ? ' ' + q : '');
@@ -11414,7 +11477,8 @@ function drawHalo(c, col, w, h) {
   const sv = q => shownValue(q).v, hi = ui.halo, on = hi && hi[0] > 0.5;
   const n = on ? Math.round(hi[1]) : 0, notes = on ? Array.from({ length: n }, (_, k) => hi[2 + k]) : [];
   const shape = on ? Math.round(hi[8]) : idx(sv(P.A), 12), pr = idx(sv(P.B), NPROG);
-  let x = lcdTag(c, col, on ? haloChordName(notes, shape) : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
+  const wr = pr >= HALO_WRITTEN0 && pr < PROG_WALK;     // (v94: a written progression: the chord named from its notes)
+  let x = lcdTag(c, col, on ? haloChordName(notes, wr ? 0 : shape) : wr ? HALO_SHAPE_N[shape] + ' NOTES' : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
   // (playing along with the chord track the quantiser follows: no progression of its own)
   const alongT = idx(sv(P.HMOD), 12) === 0 && trk().q !== 0 && qFollow() >= 0 && qFollow() !== ui.t;
   if (pr && !alongT) x += lcdTag(c, col, HALO_PROGS[pr] + (on ? (pr === PROG_WALK ? ' ' + (hi[10] > 0 ? '+' : '') + Math.round(hi[10]) : ' ' + (Math.round(hi[10]) + 1) + '/' + HALO_PROG_LEN[pr]) : ''), x, 0, 'box') + 4;
@@ -11469,7 +11533,8 @@ function drawStrum(c, col, w, h, now) {
   const sv = q => shownValue(q).v, hi = ui.halo, n = hi && hi[0] > 0.5 ? Math.round(hi[1]) : 0;
   const notes = Array.from({ length: n }, (_, k) => hi[2 + k]);
   const shape = n ? Math.round(hi[8]) : idx(sv(P.A), 12), pr = idx(sv(P.B), NPROG);
-  let x = lcdTag(c, col, n ? haloChordName(notes, shape) : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
+  const wr = pr >= HALO_WRITTEN0 && pr < PROG_WALK;     // (v94: a written progression: the chord named from its notes)
+  let x = lcdTag(c, col, n ? haloChordName(notes, wr ? 0 : shape) : wr ? HALO_SHAPE_N[shape] + ' NOTES' : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
   // (playing along with the chord track the quantiser follows: no progression of its own)
   const alongT = idx(sv(P.HMOD), 12) === 0 && trk().q !== 0 && qFollow() >= 0 && qFollow() !== ui.t;
   if (pr && !alongT) x += lcdTag(c, col, HALO_PROGS[pr] + (n ? (pr === PROG_WALK ? ' ' + (hi[10] > 0 ? '+' : '') + Math.round(hi[10]) : ' ' + (Math.round(hi[10]) + 1) + '/' + HALO_PROG_LEN[pr]) : ''), x, 0, 'box') + 4;

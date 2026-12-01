@@ -311,10 +311,13 @@ const fSlot = v => { const s = idx(v, BRK_SLOTS), r = brkResolve(s); return r ==
 const HALO_SHAPES = ['5TH', 'SUS2', 'SUS4', 'TRI', 'ADD9', '7TH', '9TH', '11TH', '6/9', 'QRTL', '5THS', 'CLST'];
 // (v59: the classical ones after MEDI — a canon, the pop axis, the fifties, a cadence, a turnaround, ii-V-I, the royal road,
 // an epic, a folia, a romanesca, a hymn —, a pedal, the tintinnabuli — the tonic's chord, a melody walking down or up the
-// scale over it, or round its third as in a mirror —; WALK last)
+// scale over it, or round its third as in a mirror —; v94: eight written ones, 16 chords each, out of any one scale, a
+// note held through them (core/sk_halo.cpp WPROGS); WALK last)
 const HALO_PROGS = ['OFF', 'AEON', 'DUSK', 'TIDE', 'VAMP', 'DAWN', 'FALL', 'RISE', '4THS', 'AMBR', 'SLIP', 'MEDI',
-  'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN↓', 'TIN↑', 'MIRR', 'WALK'];
-const HALO_PROG_LEN = [1, 4, 4, 2, 2, 4, 4, 4, 7, 4, 4, 3, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 8, 8, 18, 0];
+  'CANON', 'AXIS', '50S', 'CADN', 'TURN', 'II-V', 'ROYL', 'EPIC', 'FOLIA', 'ROMA', 'HYMN', 'PEDL', 'TIN↓', 'TIN↑', 'MIRR',
+  'NAPL', 'VEIL', 'LIFT', 'ANDA', 'HAZE', 'DORN', 'NOIR', 'STAIR', 'WALK'];
+const HALO_PROG_LEN = [1, 4, 4, 2, 2, 4, 4, 4, 7, 4, 4, 3, 8, 4, 4, 4, 4, 4, 4, 4, 8, 4, 4, 4, 8, 8, 18, 16, 16, 16, 16, 16, 16, 16, 16, 0];
+const HALO_WRITTEN0 = 27;      // (v94: the first written one; CHRD is then how much of each chord)
 const NPROG = HALO_PROGS.length, PROG_WALK = NPROG - 1, NPROG18 = 13;
 const HARMS = ['FREE', 'PURE', 'LEAD'];
 // STRUM (core/sk_strum): its materials, directions; CHOIR (core/sk_choir): its vowels, parts, the SPACE's shimmer
@@ -1263,7 +1266,8 @@ const prismSide = () => !ui.all && (ramSide(ui.t) === 1 || ramSide(ui.t) === 2);
 const prismPage = () => ramSide(ui.t) === 1 ? 'OSC' : 'SPEC';
 // HALO switched to VOICE, TONE or AGE, STRUM to PLAY, STRING or AGE, CHOIR to VOICE or SPACE: their other knobs (F stays
 // the switch; an AGE page leaves its last places empty)
-const HALO_VOICE_PS = [P.HSWL, P.HGLD, P.HMOD, P.HINV, P.HARM, P.HDRF, P.HWID];
+// (v94: FAN beside GLID, S3: one note opening into each chord; WIDE onto AGE)
+const HALO_VOICE_PS = [P.HSWL, P.HGLD, P.S3, P.HMOD, P.HINV, P.HARM, P.HDRF];
 // (v71: SUB an oscillator under the lowest note, where it sits and (v72) its harmonics beside it, on a row of their
 // own; VIB and WARM onto AGE)
 const HALO_TONE_PS = [P.HAIR, P.HUNI, P.HCUT, P.HOPN, P.HSUB, P.S1, P.S2];
@@ -1271,7 +1275,7 @@ const STRUM_PLAY_PS = [P.HMOD, P.HINV, P.HARM, P.SHUM, P.SACC, P.SRNG, P.HWID];
 const STRUM_STR_PS = [P.SMAT, P.SPCK, P.SDMP, P.SBDY, P.SMUT, P.SDBL, P.SSTF];
 const CHOIR_VOICE_PS = [P.CSWL, P.CFRM, P.CEFF, P.CVRT, P.CPRT, P.CSCP, P.CDRF];
 const CHOIR_SPACE_PS = [P.CSPC, P.CSIZ, P.CDCY, P.CDMP, P.CMOD, P.CSHM, P.CPRE];
-const HALO_AGE_PS = [P.GDTN, P.GVAR, P.GSHN, P.GDRP, P.HVIB, P.HWRM, null];
+const HALO_AGE_PS = [P.GDTN, P.GVAR, P.GSHN, P.GDRP, P.HVIB, P.HWRM, P.HWID];
 const STRUM_AGE_PS = [P.SAIR, P.GDTN, P.GVAR, P.GSHN, P.GDRP, null, null];
 const HALO_VOICE_PAGE = { id: 'SYN', side: 'VOICE', ps: [...HALO_VOICE_PS, P.F] }, HALO_TONE_PAGE = { id: 'SYN', side: 'TONE', ps: [...HALO_TONE_PS, P.F] };
 const STRUM_PLAY_PAGE = { id: 'SYN', side: 'PLAY', ps: [...STRUM_PLAY_PS, P.F] }, STRUM_STR_PAGE = { id: 'SYN', side: 'STRING', ps: [...STRUM_STR_PS, P.F] };
@@ -1395,7 +1399,10 @@ const SIDE_N = { [HALO_M]: 4, [STRUM_M]: 4, [CHOIR_M]: 3, [ALLOY_M]: 6, [CHIM_M]
 // v71: HALO's SUB, where it sits under the lowest note (S1; v72: AUTO, between 45 and 90 Hz, NOTE, the note itself,
 // -1 OCT, an octave down; v71's -1 OCT becomes AUTO, its -2 OCT -1 OCT) and (v72) PRES, its harmonics over it (S2; v71's
 // SINE / TRI switch: PURE / 75 %); FUZZ's SUB side (S1 .. S4: FXK)
-SIDE_META[HALO_M] = [k('SOCT', fL(['AUTO', 'NOTE', '−1 OCT']), 3), k('PRES', v => v < 0.005 ? 'PURE' : fPct(v))];
+SIDE_META[HALO_M] = [k('SOCT', fL(['AUTO', 'NOTE', '−1 OCT']), 3), k('PRES', v => v < 0.005 ? 'PURE' : fPct(v)),
+  // v94: FAN: a new chord's notes start on one note (one it shares with the last, else its root) and open out over
+  // 30 ms .. 4 s (core haloAssign)
+  Object.assign(k('FAN', v => v <= 0.002 ? 'OFF' : fTime(0.03 * Math.pow(133, v))), { sc: ['OFF', '4s'] })];
 SIDE_META[HALO_M][1].sc = ['PURE', 'RICH'];
 SIDE_OWN[FUZZ_M] = [P.S1, P.S2, P.S3, P.S4, P.S5];
 SIDE_N[STENCIL_M] = 3; SIDE_OWN[STENCIL_M] = [P.S1, P.S2, P.S3, P.S4, P.S5, P.S6, P.S7];      // (v83: MAIN MORE SPACE)
@@ -1914,6 +1921,7 @@ function paramMeta(t, p) {
   if (m === CHIM_M) { const r = chimMeta(t, p); if (r) return r; }
   if (m === CUBE_M) { const r = cubeMeta(t, p); if (r) return r; }
   if (m === EPROM_M) { const r = epromMeta(t, p); if (r) return r; }
+  if ((m === HALO_M || m === STRUM_M) && p === P.A) { const r = haloChrdMeta(t); if (r) return r; }
   if (m === WEST_M) { const r = westMeta(t, p); if (r) return r; }
   if (isSide(p)) return sideMeta(t, m, p);
   // TRIO: in SYNC and PMOD the C knob is the envelope sweep; on LP the track filter is its 4-pole
@@ -2232,6 +2240,7 @@ function migrate(s) {
   if (r && !r.v83) toV83(r);
   if (r && !r.v90) toV90(r);
   if (r && !r.v92) toV92(r);
+  if (r && !r.v94) toV94(r);
   return r;
 }
 // v92: EPROM's FMT (EXP / LIN, now EXP / LIN / TZ) and SIDE (three sides, now four) onto their new steps; its SCAN places
@@ -2253,6 +2262,27 @@ function v92Track(t) {
     if (onto && m !== EPROM_M) { for (let q = 14; q < 21; q++) if (!(SQ(q) in l)) l[SQ(q)] = MACH[EPROM_M].sd[q]; }
     v92Places(l, true);
   }
+}
+// v94: PROG's list grew (eight written progressions before WALK): a HALO or STRUM track's PROG (and its locks) onto
+// the new grid; HALO's FAN (S3: what another machine left there) at rest
+const progV94 = v => { const i = idx(v, 28); return mid(i === 27 ? PROG_WALK : i, NPROG); };
+function v94Track(t) {
+  const m = mof(t.p[P.MACH]);
+  if (m === HALO_M || m === STRUM_M) t.p[P.B] = progV94(t.p[P.B]);
+  if (m === HALO_M) t.p[SQ(2)] = 0;
+  for (const st of t.steps || []) {
+    const l = st && st.l; if (!l) continue;
+    const sm = P.MACH in l ? mof(l[P.MACH]) : m;
+    if (sm !== HALO_M && sm !== STRUM_M) continue;
+    if (P.B in l) l[P.B] = progV94(l[P.B]);
+    if (sm === HALO_M && P.MACH in l && m !== HALO_M) l[SQ(2)] = 0;
+    else if (sm === HALO_M && SQ(2) in l) l[SQ(2)] = 0;
+  }
+}
+function toV94(s) {
+  for (const t of s.tracks) v94Track(t);
+  for (const pt of s.pats || []) if (pt && pt.tracks) for (const t of pt.tracks) v94Track(t);
+  s.v94 = 1;
 }
 function toV92(s) {
   for (const t of s.tracks) v92Track(t);
@@ -2588,7 +2618,8 @@ function toV18(s) {
 }
 // v18 -> v19 (v59): PROG's list grew (the classical progressions, the pedal and the tintinnabuli, before WALK) and HALO's
 // switch a third side (TONE): a HALO track's PROG and F, and their locks, onto the new grids (in its patterns too)
-const progV19 = v => { const i = idx(v, NPROG18); return mid(i === NPROG18 - 1 ? PROG_WALK : i, NPROG); };
+// (onto the 28 of v59 .. v93: v94's step takes them on)
+const progV19 = v => { const i = idx(v, NPROG18); return mid(i === NPROG18 - 1 ? 27 : i, 28); };
 const sideV19 = v => mid(idx(v, 2), 3);
 function v19Track(t) {
   const m = mof20(t.p[P.MACH]);
@@ -2760,7 +2791,7 @@ function patFix(s) {
   for (const t of s.tracks) { if (!Array.isArray(t.steps)) t.steps = []; while (t.steps.length < NSTEP) t.steps.push({ on: 0, l: {} }); }
 }
 // the project as it is saved (its patterns packed)
-const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, pats: state.pats.map(patPack) }));
+const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, pats: state.pats.map(patPack) }));
 
 // GLITCH's RAND moves the tracks marked r (rx = 0): their mask, for the engine
 const rMask = s => s.tracks.reduce((m, t, i) => m | (t.rx ? 0 : 1 << i), 0) / 255;
@@ -5072,8 +5103,17 @@ const destPreset = x => {
   // (v83: one of v82's: SIDE on six pages, CAB and BOW at their defaults)
   if (x.m === HOWL_M && !x.h83) { const p = Object.assign({}, x.p); v83Places(p, false); x = Object.assign({}, x, { p, h83: 1 }); }
   // (v90: one saved before the modulators: its LFO destinations onto the grid of 256, after any older conversion below)
-  if (!x.m90) { const y = x.dv === SV ? x : destPreset0(x), p = Object.assign({}, y.p); for (const q of V90_DEST) if (q in p) p[q] = dest90(p[q]); return Object.assign({}, y, { p, m90: 1 }); }
-  return destPreset0(x);
+  let y = x;
+  if (!x.m90) { const z = x.dv === SV ? x : destPreset0(x), p = Object.assign({}, z.p); for (const q of V90_DEST) if (q in p) p[q] = dest90(p[q]); y = Object.assign({}, z, { p, m90: 1 }); }
+  else y = destPreset0(x);
+  // (v94: a HALO or STRUM preset saved before the written progressions: PROG onto the new grid, HALO's FAN at rest)
+  if (!y.p94 && (y.m === HALO_M || y.m === STRUM_M)) {
+    const p = Object.assign({}, y.p);
+    if (P.B in p) p[P.B] = progV94(p[P.B]);
+    if (y.m === HALO_M) p[SQ(2)] = 0;
+    y = Object.assign({}, y, { p, p94: 1 });
+  }
+  return y;
 };
 const destPreset0 = x => {
   if (x.dv === SV) return x;
@@ -5250,7 +5290,7 @@ function savePreset(name) {
   const p = {};
   for (const k of ownedParams(m)) p[k] = tr.p[k];
   const old = userPresets.findIndex(x => x.m === m && x.name === name);
-  const entry = { m, name, p, dv: SV, m90: 1, ...(m === WEST_M ? { wst: 1 } : {}), ...(m === HOWL_M ? { h82: 1, h83: 1 } : {}) };
+  const entry = { m, name, p, dv: SV, m90: 1, p94: 1, ...(m === WEST_M ? { wst: 1 } : {}), ...(m === HOWL_M ? { h82: 1, h83: 1 } : {}) };
   if (old >= 0) userPresets[old] = entry; else userPresets.unshift(entry);
   presetStore.save();
   tr.pre = { m, kind: 'u', name };
@@ -5283,7 +5323,7 @@ function renamePreset(ref, name) {
 function updatePreset(ref) {
   const tr = trk();
   for (const k of ownedParams(ref.m)) ref.p[k] = tr.p[k];
-  ref.dv = SV; ref.m90 = 1;
+  ref.dv = SV; ref.m90 = 1; ref.p94 = 1;
   tr.pre = { m: ref.m, kind: 'u', name: ref.name };
   presetStore.save(); touched();
 }
@@ -5310,7 +5350,7 @@ function startSound(m) {
 const kitRound = v => Math.round(v * 1e5) / 1e5;
 function kitSnapshot(withPattern) {
   // (the sounds and the master, with the pattern playing when asked: never the project's other patterns)
-  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, pats: null, chain: null })));
+  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, pats: null, chain: null })));
   delete s.pats; delete s.chain; delete s.pat; delete s.pmode; delete s.pchg;
   s.g = s.g.map(kitRound); s.g[G.LOOP] = 0;
   s.tracks.forEach(t => {
@@ -8036,6 +8076,14 @@ function drawOverview(now) {
 // HALO's screen: the chord's name, the progression's step and the scale on top; under them the voices on a piano roll
 // (C1 to C7): a bar per note, as high as it sounds, the copy an octave up as it fades in (SPRD, INV), the root marked;
 // the scale's notes along the bottom
+// v94: CHRD on a written progression: how much of each chord (its root, third and held note first), as many notes
+// as the shape it stands on (core SHAPE_N)
+const HALO_SHAPE_N = [3, 3, 3, 3, 4, 4, 5, 6, 5, 4, 4, 4];
+function haloChrdMeta(t) {
+  const pv = t === ui.t ? shownValue(P.B).v : state.tracks[t].p[P.B], pr = idx(pv, NPROG);
+  if (pr < HALO_WRITTEN0 || pr >= PROG_WALK) return null;
+  return k('CHRD', v => HALO_SHAPE_N[idx(v, 12)] + ' NOTES', 12);
+}
 function haloChordName(notes, shape) {
   // (the screen's font is all capitals: MIN / MAJ spelled out, -5 for a flat fifth)
   if (!notes.length) return '—';
@@ -8055,6 +8103,7 @@ function haloChordName(notes, shape) {
     else if (has(9)) q = (min ? 'MIN' : '') + (has(2) ? '6/9' : '6');
     else q = (min ? 'MIN' : 'MAJ') + (ext === 9 ? ' ADD9' : ext === 11 ? ' ADD11' : '');
     if (maj && has(8) && !has(7)) q += '+5';
+    if (maj && has(6)) q += '(#11)';
     if (has(1)) q += '(-9)';
   }
   return root + (q ? ' ' + q : '');
@@ -8172,7 +8221,8 @@ function drawHalo(c, col, w, h) {
   const sv = q => shownValue(q).v, hi = ui.halo, on = hi && hi[0] > 0.5;
   const n = on ? Math.round(hi[1]) : 0, notes = on ? Array.from({ length: n }, (_, k) => hi[2 + k]) : [];
   const shape = on ? Math.round(hi[8]) : idx(sv(P.A), 12), pr = idx(sv(P.B), NPROG);
-  let x = lcdTag(c, col, on ? haloChordName(notes, shape) : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
+  const wr = pr >= HALO_WRITTEN0 && pr < PROG_WALK;     // (v94: a written progression: the chord named from its notes)
+  let x = lcdTag(c, col, on ? haloChordName(notes, wr ? 0 : shape) : wr ? HALO_SHAPE_N[shape] + ' NOTES' : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
   // (playing along with the chord track the quantiser follows: no progression of its own)
   const alongT = idx(sv(P.HMOD), 12) === 0 && trk().q !== 0 && qFollow() >= 0 && qFollow() !== ui.t;
   if (pr && !alongT) x += lcdTag(c, col, HALO_PROGS[pr] + (on ? (pr === PROG_WALK ? ' ' + (hi[10] > 0 ? '+' : '') + Math.round(hi[10]) : ' ' + (Math.round(hi[10]) + 1) + '/' + HALO_PROG_LEN[pr]) : ''), x, 0, 'box') + 4;
@@ -8227,7 +8277,8 @@ function drawStrum(c, col, w, h, now) {
   const sv = q => shownValue(q).v, hi = ui.halo, n = hi && hi[0] > 0.5 ? Math.round(hi[1]) : 0;
   const notes = Array.from({ length: n }, (_, k) => hi[2 + k]);
   const shape = n ? Math.round(hi[8]) : idx(sv(P.A), 12), pr = idx(sv(P.B), NPROG);
-  let x = lcdTag(c, col, n ? haloChordName(notes, shape) : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
+  const wr = pr >= HALO_WRITTEN0 && pr < PROG_WALK;     // (v94: a written progression: the chord named from its notes)
+  let x = lcdTag(c, col, n ? haloChordName(notes, wr ? 0 : shape) : wr ? HALO_SHAPE_N[shape] + ' NOTES' : HALO_SHAPES[shape], 0, 0, 'inv') + 4;
   // (playing along with the chord track the quantiser follows: no progression of its own)
   const alongT = idx(sv(P.HMOD), 12) === 0 && trk().q !== 0 && qFollow() >= 0 && qFollow() !== ui.t;
   if (pr && !alongT) x += lcdTag(c, col, HALO_PROGS[pr] + (n ? (pr === PROG_WALK ? ' ' + (hi[10] > 0 ? '+' : '') + Math.round(hi[10]) : ' ' + (Math.round(hi[10]) + 1) + '/' + HALO_PROG_LEN[pr]) : ''), x, 0, 'box') + 4;

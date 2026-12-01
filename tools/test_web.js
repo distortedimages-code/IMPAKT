@@ -1282,7 +1282,7 @@ function testWav(bpm, bars, variant) {
           chrd: await kV(2), prog: await kV(3), wave: await kV(5), side: await swOf(7), rel: await kV(1) };
         await page.locator('#mknobs .knob').nth(7).locator('.sw b').nth(1).click(); await page.waitForTimeout(80);
         hl.voice = await page.evaluate(() => [...document.querySelectorAll('#mknobs .knob .lt')].map(e => e.textContent).join(','));
-        hl.mode = await kV(2); hl.harm = await swOf(4);
+        hl.fan = await kV(2); hl.mode = await kV(3); hl.harm = await swOf(5);
         await page.screenshot({ path: `${shotDir}/impakt-${label}-halo-voice.png`, fullPage: true });
         await page.locator('#mknobs .knob').nth(7).locator('.sw b').nth(2).click(); await page.waitForTimeout(80);
         hl.tone = await page.evaluate(() => [...document.querySelectorAll('#mknobs .knob .lt')].map(e => e.textContent).join(','));
@@ -1294,7 +1294,7 @@ function testWav(bpm, bars, variant) {
         await page.screenshot({ path: `${shotDir}/impakt-${label}-halo-age.png`, fullPage: true });
         await page.locator('#mknobs .knob').nth(7).locator('.sw b').nth(0).click(); await page.waitForTimeout(80);
         hl.back = await kL();
-        await page.evaluate(() => { const I = window.__impakt; I.setTrackParam(I.P.B, (1 + 0.5) / 28); I.renderAll(); });
+        await page.evaluate(() => { const I = window.__impakt; I.setTrackParam(I.P.B, (1 + 0.5) / 36); I.renderAll(); });
         const h0 = await page.evaluate(() => window.__impakt.ui.pos.hits[0]);
         await page.locator('.pad').nth(0).dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
         await page.waitForTimeout(700);
@@ -1305,11 +1305,37 @@ function testWav(bpm, bars, variant) {
         await page.screenshot({ path: `${shotDir}/impakt-${label}-halo.png`, fullPage: true });
         ok('HALO: CHORD page (REL, CHRD, PROG, SPRD, WAVE, BLOOM, SIDE), VOICE, TONE (v71: SUB, SOCT on AUTO NOTE −1 OCT and PRES since v72) and AGE (v71: VIB, WARM) pages, a held chord on its screen', hl.labels === 'TUNE,REL,CHRD,PROG,SPRD,WAVE,BLOOM,SIDE'
           && hl.chrd === '9TH' && hl.prog === 'OFF' && hl.side.sw && hl.side.opts === 'CHORD,VOICE,TONE,AGE' && hl.side.on === 'CHORD' && /s$/.test(hl.rel)
-          && hl.age === 'DTUN,VARI,SHEN,DROP,VIB,WARM,—,SIDE' && hl.dtun === 'OFF'
-          && hl.voice === 'SWEL,GLID,MODE,INV,HARM,DRFT,WIDE,SIDE' && hl.mode === 'KEY' && hl.harm.opts === 'FREE,PURE,LEAD' && hl.harm.on === 'PURE'
+          && hl.age === 'DTUN,VARI,SHEN,DROP,VIB,WARM,WIDE,SIDE' && hl.dtun === 'OFF'
+          && hl.voice === 'SWEL,GLID,FAN,MODE,INV,HARM,DRFT,SIDE' && hl.mode === 'KEY' && hl.harm.opts === 'FREE,PURE,LEAD' && hl.harm.on === 'PURE'
           && hl.tone === 'AIR,UNIS,CUT,OPEN,SUB,SOCT,PRES,SIDE' && hl.cut === 'OPEN' && hl.soct.sw && hl.soct.opts === 'AUTO,NOTE,−1 OCT' && hl.soct.on === 'AUTO'
           && hl.pres === 'PURE' && hl.back === 'CHRD,PROG,SPRD,WAVE,BLOOM,SIDE'
           && hl.play.info === 66 && hl.play.on === 1 && hl.play.n === 5 && hl.play.hits > h0 && hl.play.lit > 400 && /^[A-G]#? /.test(hl.play.name), JSON.stringify(hl));
+        // v94: the written progressions: NAPL (27) shown by name, CHRD as how many notes (9TH: 5), FAN off; a pad: one of
+        // its chords (the progression goes on from the pad's last), named; a 0.93 project's HALO track: PROG MIRR stays MIRR, WALK stays WALK
+        // (its lock too), FAN (S3: another machine's value) at rest
+        await page.locator('.pad').nth(0).dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
+        await page.waitForTimeout(300);
+        await page.evaluate(() => { const I = window.__impakt; I.setTrackParam(I.P.B, (27 + 0.5) / 36); I.renderAll(); });
+        const w94 = { prog: await kV(3), chrd: await kV(2) };
+        await page.locator('#mknobs .knob').nth(7).locator('.sw b').nth(1).click(); await page.waitForTimeout(80);
+        w94.fan = await kV(2);
+        await page.locator('#mknobs .knob').nth(7).locator('.sw b').nth(0).click(); await page.waitForTimeout(80);
+        await page.locator('.pad').nth(0).dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
+        await page.waitForTimeout(600);
+        w94.play = await page.evaluate(() => { const I = window.__impakt, hi = I.ui.halo; return hi ? { n: hi[1], name: I.haloChordName(hi.slice(2, 2 + hi[1]), 0) } : null; });
+        await page.locator('.pad').nth(0).dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
+        w94.mig = await page.evaluate(() => {
+          const I = window.__impakt, P = I.P, s = JSON.parse(I.serialState());
+          delete s.v94;
+          const t = s.tracks[3]; t.p[P.MACH] = (28 + 0.5) / 64; t.p[P.B] = (26 + 0.5) / 28; t.p[P.S3] = 0.7;
+          const u = s.tracks[4]; u.p[P.MACH] = (28 + 0.5) / 64; u.p[P.B] = (27 + 0.5) / 28; u.steps[2] = { on: 1, l: { [P.B]: (27 + 0.5) / 28 } };
+          const r = I.migrate(s), a = r.tracks[3], b = r.tracks[4];
+          return { mirr: Math.floor(a.p[P.B] * 36), fan: a.p[P.S3], walk: Math.floor(b.p[P.B] * 36), lk: Math.floor(b.steps[2].l[P.B] * 36), flag: r.v94 };
+        });
+        await page.evaluate(() => { const I = window.__impakt; I.setTrackParam(I.P.B, 0.5 / 36); I.renderAll(); });
+        ok('HALO v94: written progressions (NAPL by name, CHRD as 5 NOTES, FAN OFF, a chord of it played and named); a 0.93 project keeps MIRR and WALK (a lock too), FAN at rest',
+          w94.prog === 'NAPL' && w94.chrd === '5 NOTES' && w94.fan === 'OFF' && w94.play && w94.play.n >= 3 && /^[A-G]#? (MAJ|MIN)/.test(w94.play.name)
+          && w94.mig.mirr === 26 && w94.mig.walk === 35 && w94.mig.lk === 35 && w94.mig.fan === 0 && w94.mig.flag === 1, JSON.stringify(w94));
       }
       // STRUM: its CHORD page (DEC, CHRD, PROG, SPRD, STRM, DIR a four-way switch, SIDE a three-way one), its PLAY and STRING
       // pages; a pad strums the chord's strings, shown on its screen
@@ -2304,8 +2330,8 @@ function testWav(bpm, bars, variant) {
       });
       await page.reload(); await page.waitForTimeout(300);
       const m19 = await page.evaluate(() => { const I = window.__impakt, s = I.state, P = I.P, t = s.tracks[3];
-        return { v: s.v, np: t.p.length, prog: Math.floor(t.p[P.B] * 28), side: Math.floor(t.p[P.F] * 4), lk: Math.floor(t.steps[4].l[P.B] * 28), harm: Math.floor(t.p[P.HARM] * 3), cut: t.p[P.HCUT] }; });
-      ok('version-18 project migrated (HALO: PROG WALK stays WALK, VOICE stays VOICE, its locks; HARM FREE, TONE at rest)', m19.v === 26 && m19.np === 284 && m19.prog === 27
+        return { v: s.v, np: t.p.length, prog: Math.floor(t.p[P.B] * 36), side: Math.floor(t.p[P.F] * 4), lk: Math.floor(t.steps[4].l[P.B] * 36), harm: Math.floor(t.p[P.HARM] * 3), cut: t.p[P.HCUT] }; });
+      ok('version-18 project migrated (HALO: PROG WALK stays WALK, VOICE stays VOICE, its locks; HARM FREE, TONE at rest)', m19.v === 26 && m19.np === 284 && m19.prog === 35
         && m19.side === 1 && m19.lk === 1 && m19.harm === 0 && m19.cut === 1, JSON.stringify(m19));
       // v19 -> v20: HALO's and STRUM's switch a fourth side (AGE): their F (TONE, STRING) and a lock onto the new grid;
       // AGE at rest, STRUM's AIR off (what v59 played)
