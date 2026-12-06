@@ -248,7 +248,7 @@ void ImpaktEditor::timerCallback()
         brkSent = bv;
         auto* b = new juce::DynamicObject();
         juce::Array<juce::var> info, names, peaks;
-        for (int k = 0; k < sk::BRK_SLOTS * sk::BRK_SLOT_INFO; ++k) info.add (proc.meters.brkSlots[k].load (std::memory_order_relaxed));
+        for (int k = 0; k < sk::BRK_SLOT_HEAD + sk::BRK_SLOTS * sk::BRK_SLOT_INFO; ++k) info.add (proc.meters.brkSlots[k].load (std::memory_order_relaxed));
         for (int s = 0; s < sk::BRK_SLOTS; ++s)
         {
             names.add (proc.getBreakName (s));

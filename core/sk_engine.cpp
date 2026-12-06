@@ -4344,8 +4344,9 @@ void Engine::process (float* L, float* R, int n, const HostTime* ht)
         inL = inR = nullptr;
         return;
     }
-    // BREAK: a loop handed over is read a little every block (16 samples per sample of the block, 8192 at least)
-    brk.work (maxi (8192, 16 * n));
+    // BREAK: a loop handed over is read a little every block (16 samples per sample of the block, 8192 at least); a
+    // factory break a track wants is played, a sixteenth of that
+    breakWork (maxi (8192, 16 * n));
     inStart = sampleClock;
     int hostRun = ht && ht->valid && ht->playing;
     int jump = 0;

@@ -532,6 +532,8 @@ function testWav(bpm, bars, variant) {
         if (!wasRun) { await page.click('#play'); await page.waitForTimeout(400); }
         const ti = await page.evaluate(() => window.__impakt.ui.t);
         const h0 = await page.evaluate(t => window.__impakt.ui.pos.hits[t], ti);
+        // (pressed early in a bar: a long run, not a last-16th one-note burst the test would miss)
+        await page.waitForFunction(t => { const st = window.__impakt.ui.pos.steps[t]; return st >= 0 && st % 16 <= 2; }, ti, { timeout: 4000, polling: 10 }).catch(() => {});
         await page.locator('#pow').dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true });
         await page.locator('#pow').dispatchEvent('pointerup', { pointerId: 1, isPrimary: true });
         let p3 = null;
@@ -1451,9 +1453,11 @@ function testWav(bpm, bars, variant) {
           fw.before === 'none' && fw.sq === 'T3' && fw.scale0 === 'SCALE' && fw.on.txt === 'CHORDS OF T3' && fw.on.cls && fw.on.src === 3 && fw.on.chip && fw.keys.lit >= 3 && fw.keys.lit <= 6 && fw.keys.base > 0
           && fw.back.txt === 'SCALE' && fw.back.src === 0 && !fw.back.chip && fw.after.none === 1 && fw.after.sq === 0 && Math.abs(fw.snap - fw.want) < 0.08 && Math.abs(fw.free - 61.5) < 0.08, JSON.stringify(fw));
       }
-      // BREAK: its PLAY page (HOLD for DEC, SLOT, SYNC / VARI, STEP, FREE, SIDE), its CHOP page; the LOAD panel: ten
-      // slots, loops loaded from files (the tempo from the name or the length, ÷2 / ×2), the track playing its slot,
-      // shown on the screen; KEY mode on its slices; the slots kept over a reload, cleared
+      // BREAK: its PLAY page (HOLD for DEC, SLOT, SYNC / VARI, STEP, FREE, SIDE), its CHOP page; the LOOPS panel (v95):
+      // six banks, F1 and F2 the factory's (its first break made as the track plays it, then its bank: their tempo and
+      // bars as the page knows them), A .. D the user's; loops loaded from files into bank A (the tempo from the name,
+      // else from the hits), ÷2 / ×2, one tapped: the track plays it, shown on the screen; KEY mode on its slices; the
+      // loops kept over a reload, one cleared
       {
         await page.click('#mid'); await page.waitForTimeout(100);
         await page.locator('#mpick button[data-m="29"]').click(); await page.waitForTimeout(80);
@@ -1466,22 +1470,34 @@ function testWav(bpm, bars, variant) {
         await page.locator('#mknobs .knob').nth(7).locator('.sw b').nth(0).click(); await page.waitForTimeout(80);
         bk.back = await kL();
         await page.click('#mload'); await page.waitForTimeout(80);
-        bk.panel = await page.evaluate(() => ({ open: !document.getElementById('lpanel').hidden, rows: document.querySelectorAll('#llist .lrow').length,
-          empty: document.querySelectorAll('#llist .lrow.empty').length }));
-        // the loops: two bars at 120 (BPM in the name), one bar at 96 (from its length), 44.1 kHz stereo WAV files
+        const panel = () => page.evaluate(() => ({ open: !document.getElementById('lpanel').hidden,
+          tabs: [...document.querySelectorAll('#lbanks .lbank b')].map(e => e.textContent).join(','), sel: (document.querySelector('#lbanks .lbank.sel b') || {}).textContent,
+          rows: document.querySelectorAll('#llist .lrow').length, empty: document.querySelectorAll('#llist .lrow.empty').length,
+          names: [...document.querySelectorAll('#llist .lrow .lname')].map(e => e.textContent).slice(0, 3).join('|') }));
+        bk.panel = await panel();
+        // (the factory's: the track's break made first, then the rest of F1)
+        await page.waitForFunction(() => { const b = window.__impakt.ui.brks; if (!b || !b.info) return false; for (let s = 0; s < 10; s++) if (b.info[s * 4] !== 2) return false; return true; }, null, { timeout: 30000 }).catch(() => {});
+        bk.fact = await page.evaluate(() => { const I = window.__impakt, i = I.ui.brks.info, r = document.querySelector('#llist .lrow[data-s="0"]');
+          let same = 0; for (let s = 0; s < 10; s++) if (i[s * 4] === 2 && Math.abs(i[s * 4 + 1] - I.BRK_FACTORY[s][1]) < 0.05 && i[s * 4 + 2] === I.BRK_FACTORY[s][2]) same++;
+          return { st: i[0], same, meta: r.querySelector('.lmeta').textContent, sel: r.classList.contains('sel'), f2: i[10 * 4] }; });
+        await page.locator('#lbanks .lbank[data-b="2"]').click(); await page.waitForTimeout(60);
+        bk.panelA = await panel();
+        // the loops: two bars at 120 (BPM in the name), one bar at 96 and four at 150 (from their hits), 44.1 kHz stereo WAV
         await page.setInputFiles('#lfile', [{ name: 'amen_120bpm.wav', mimeType: 'audio/wav', buffer: testWav(120, 2, 0) }]);
-        await page.waitForFunction(() => window.__impakt.ui.brks && window.__impakt.ui.brks.info[0] === 2, null, { timeout: 8000 }).catch(() => {});
-        bk.one = await page.evaluate(() => { const I = window.__impakt, r = document.querySelector('#llist .lrow[data-s="0"]');
-          return { st: I.ui.brks.info[0], bpm: Math.round(I.ui.brks.info[1] * 10) / 10, bars: I.ui.brks.info[2], name: r.querySelector('.lname').textContent,
-            meta: r.querySelector('.lmeta').textContent, sel: r.classList.contains('sel'), slot: document.querySelectorAll('#mknobs .knob')[2].querySelector('.kv').textContent }; });
+        await page.waitForFunction(() => window.__impakt.ui.brks && window.__impakt.ui.brks.info[80] === 2, null, { timeout: 8000 }).catch(() => {});
+        bk.one = await page.evaluate(() => { const I = window.__impakt, r = document.querySelector('#llist .lrow[data-s="20"]');
+          return { st: I.ui.brks.info[80], bpm: Math.round(I.ui.brks.info[81] * 10) / 10, bars: I.ui.brks.info[82], name: r.querySelector('.lname').textContent, meta: r.querySelector('.lmeta').textContent }; });
         await page.setInputFiles('#lfile', [{ name: 'think loop.wav', mimeType: 'audio/wav', buffer: testWav(96, 1, 1) }, { name: 'third.wav', mimeType: 'audio/wav', buffer: testWav(150, 4, 2) }]);
-        await page.waitForFunction(() => { const i = window.__impakt.ui.brks.info; return i[4] === 2 && i[8] === 2; }, null, { timeout: 8000 }).catch(() => {});
-        bk.more = await page.evaluate(() => { const i = window.__impakt.ui.brks.info; return [i[4], Math.round(i[5]), i[6], i[8], Math.round(i[9]), i[10], window.__impakt.brkNames.slice(0, 3).join('|')]; });
-        await page.locator('#llist .lrow[data-s="0"] .lsm[data-a="half"]').click();
-        await page.waitForFunction(() => window.__impakt.ui.brks.info[2] === 1 && window.__impakt.ui.brks.info[0] === 2, null, { timeout: 4000 }).catch(() => {});
-        bk.half = await page.evaluate(() => [window.__impakt.ui.brks.info[1], window.__impakt.ui.brks.info[2]]);
-        await page.locator('#llist .lrow[data-s="0"] .lsm[data-a="dbl"]').click();
-        await page.waitForFunction(() => window.__impakt.ui.brks.info[2] === 2 && window.__impakt.ui.brks.info[0] === 2, null, { timeout: 4000 }).catch(() => {});
+        await page.waitForFunction(() => { const i = window.__impakt.ui.brks.info; return i[84] === 2 && i[88] === 2; }, null, { timeout: 8000 }).catch(() => {});
+        bk.more = await page.evaluate(() => { const i = window.__impakt.ui.brks.info; return [i[84], Math.round(i[85]), i[86], i[88], Math.round(i[89]), i[90], window.__impakt.brkNames.slice(20, 23).join('|')]; });
+        await page.locator('#llist .lrow[data-s="20"] .lsm[data-a="half"]').click();
+        await page.waitForFunction(() => window.__impakt.ui.brks.info[82] === 1 && window.__impakt.ui.brks.info[80] === 2, null, { timeout: 4000 }).catch(() => {});
+        bk.half = await page.evaluate(() => [window.__impakt.ui.brks.info[81], window.__impakt.ui.brks.info[82]]);
+        await page.locator('#llist .lrow[data-s="20"] .lsm[data-a="dbl"]').click();
+        await page.waitForFunction(() => window.__impakt.ui.brks.info[82] === 2 && window.__impakt.ui.brks.info[80] === 2, null, { timeout: 4000 }).catch(() => {});
+        // (A1 tapped: the track's slot; the knob names it)
+        await page.locator('#llist .lrow[data-s="20"] .lname').click(); await page.waitForTimeout(150);
+        bk.tapped = await page.evaluate(() => ({ sel: document.querySelector('#llist .lrow[data-s="20"]').classList.contains('sel'), knob: document.querySelectorAll('#mknobs .knob')[2].querySelector('.kv').textContent }));
         await page.screenshot({ path: `${shotDir}/impakt-${label}-break-loops.png`, fullPage: true });
         await page.click('#lclose'); await page.waitForTimeout(60);
         // (stopped: the pad plays the track, held; while the sequence runs it only selects it)
@@ -1498,27 +1514,44 @@ function testWav(bpm, bars, variant) {
           lbl: [...document.querySelectorAll('#steps .sn')].slice(0, 3).map(e => e.textContent).join(','), bar: document.querySelector('#lockbar .lt small').textContent }; });
         await page.evaluate(() => { const I = window.__impakt; I.ui.key = false; I.renderAll(); });
         ok('BREAK: PLAY page (HOLD, SLOT, MODE, SLCE, LEN, DUST, SIDE), CHOP page (SWAP first), LOAD, its loop on the screen, KEY on its slices', bk.labels === 'TUNE,DEC,SLOT,MODE,SLCE,LEN,DUST,SIDE'
-          && bk.slot === '1 —' && bk.mode.sw && bk.mode.opts === 'SYNC,VARI' && bk.mode.on === 'SYNC' && bk.slce === 'STEP' && bk.len === 'FREE' && bk.dec === 'HOLD' && bk.loadBtn
+          && bk.slot === 'CHAPEL' && bk.mode.sw && bk.mode.opts === 'SYNC,VARI' && bk.mode.on === 'SYNC' && bk.slce === 'STEP' && bk.len === 'FREE' && bk.dec === 'HOLD' && bk.loadBtn
           && bk.side.sw && bk.side.opts === 'PLAY,CHOP' && bk.chop === 'SWAP,RAND,REV,STUT,PJMP,SKIP,SEED,SIDE' && bk.seed === 'FREE' && bk.skip === 'OFF' && bk.swap === 'OFF'
-          && bk.back === 'SLOT,MODE,SLCE,LEN,DUST,SIDE' && bk.play.info === 272 && bk.play.on === 1 && bk.play.slot === 0 && bk.play.len === 32 && bk.play.bpm === 120 && (bk.play.mask0 & 3) === 1
-          && bk.play.hits > h0 && bk.play.lit > 300 && bk.keys.brk && bk.keys.first === 0 && bk.keys.last === 15 && bk.keys.lbl === '1,2,3' && /SLOT 1 amen_120bpm/i.test(bk.keys.bar), JSON.stringify(bk));
-        ok('BREAK: the LOAD panel: 10 slots, a WAV read (tempo from its name, from its length), into the empty slots, ÷2 / ×2',
-          bk.panel.open && bk.panel.rows === 10 && bk.panel.empty === 10 && bk.one.st === 2 && bk.one.bpm === 120 && bk.one.bars === 2 && /amen_120bpm/i.test(bk.one.name)
-          && bk.one.meta === '120 BPM · 2 bars' && bk.one.sel && bk.one.slot === '1' && bk.more.join() === '2,96,1,2,150,4,amen_120bpm|think loop|third'
-          && bk.half[0] === 60 && bk.half[1] === 1, JSON.stringify({ panel: bk.panel, one: bk.one, more: bk.more, half: bk.half }));
+          && bk.back === 'SLOT,MODE,SLCE,LEN,DUST,SIDE' && bk.play.info === 272 && bk.play.on === 1 && bk.play.slot === 20 && bk.play.len === 32 && bk.play.bpm === 120 && (bk.play.mask0 & 3) === 1
+          && bk.play.hits > h0 && bk.play.lit > 300 && bk.keys.brk && bk.keys.first === 0 && bk.keys.last === 15 && bk.keys.lbl === '1,2,3' && /SLOT A1 amen_120bpm/i.test(bk.keys.bar), JSON.stringify(bk));
+        ok('BREAK: the LOOPS panel: six banks; F1 the factory\'s, its breaks made (CHAPEL first, the bank\'s ten at the tempo and bars the page knows), F2 not yet',
+          bk.panel.open && bk.panel.tabs === 'F1,F2,A,B,C,D' && bk.panel.sel === 'F1' && bk.panel.rows === 10 && bk.panel.empty === 0 && bk.panel.names === 'CHAPEL|PONDER|GHOSTS'
+          && bk.fact.st === 2 && bk.fact.same === 10 && bk.fact.meta === '136 BPM · 4 bars' && bk.fact.sel && bk.fact.f2 === 3, JSON.stringify({ panel: bk.panel, fact: bk.fact }));
+        ok('BREAK: bank A: 10 empty slots, a WAV read (tempo from its name, from its hits), into the empty slots, ÷2 / ×2, one tapped: the track\'s (A1)',
+          bk.panelA.sel === 'A' && bk.panelA.rows === 10 && bk.panelA.empty === 10 && bk.one.st === 2 && bk.one.bpm === 120 && bk.one.bars === 2 && /amen_120bpm/i.test(bk.one.name)
+          && bk.one.meta === '120 BPM · 2 bars' && bk.more.join() === '2,96,1,2,150,4,amen_120bpm|think loop|third'
+          && bk.half[0] === 60 && bk.half[1] === 1 && bk.tapped.sel && bk.tapped.knob === 'A1', JSON.stringify({ panelA: bk.panelA, one: bk.one, more: bk.more, half: bk.half, tapped: bk.tapped }));
         // kept over a reload (this browser), the engine reads them again; a slot cleared
         await page.reload(); await page.waitForTimeout(400);
         await page.evaluate(() => { document.body.click(); });
-        await page.waitForFunction(() => { const b = window.__impakt.ui.brks; return b && b.ver >= 0 && b.info[0] === 2 && b.info[4] === 2 && b.info[8] === 2; }, null, { timeout: 8000 }).catch(() => {});
-        const kept = await page.evaluate(() => { const I = window.__impakt, i = I.ui.brks.info; return { st: [i[0], i[4], i[8], i[12]], names: I.brkNames.slice(0, 3).join('|'), bars: i[2] }; });
+        await page.waitForFunction(() => { const b = window.__impakt.ui.brks; return b && b.ver >= 0 && b.info[80] === 2 && b.info[84] === 2 && b.info[88] === 2; }, null, { timeout: 8000 }).catch(() => {});
+        const kept = await page.evaluate(() => { const I = window.__impakt, i = I.ui.brks.info; return { st: [i[80], i[84], i[88], i[92]], names: I.brkNames.slice(20, 23).join('|'), bars: i[82] }; });
         await page.click('#mload'); await page.waitForTimeout(60);
-        await page.locator('#llist .lrow[data-s="1"] .lsm[data-a="del"]').click();
-        await page.locator('#llist .lrow[data-s="1"] .lsm[data-a="del"]').click();
-        await page.waitForFunction(() => window.__impakt.ui.brks.info[4] === 0, null, { timeout: 3000 }).catch(() => {});
-        kept.cleared = await page.evaluate(() => ({ st: window.__impakt.ui.brks.info[4], empty: !!document.querySelector('#llist .lrow[data-s="1"].empty') }));
+        kept.bank = await page.evaluate(() => (document.querySelector('#lbanks .lbank.sel b') || {}).textContent);
+        await page.locator('#llist .lrow[data-s="21"] .lsm[data-a="del"]').click();
+        await page.locator('#llist .lrow[data-s="21"] .lsm[data-a="del"]').click();
+        await page.waitForFunction(() => window.__impakt.ui.brks.info[84] === 0, null, { timeout: 3000 }).catch(() => {});
+        kept.cleared = await page.evaluate(() => ({ st: window.__impakt.ui.brks.info[84], empty: !!document.querySelector('#llist .lrow[data-s="21"].empty') }));
         await page.click('#lclose');
-        ok('BREAK: the slots are kept over a reload, a slot cleared', kept.st.join() === '2,2,2,0' && kept.names === 'amen_120bpm|think loop|third' && kept.bars === 2
-          && kept.cleared.st === 0 && kept.cleared.empty, JSON.stringify(kept));
+        ok('BREAK: the slots are kept over a reload (the panel on the track\'s bank, A), a slot cleared', kept.st.join() === '2,2,2,0' && kept.names === 'amen_120bpm|think loop|third' && kept.bars === 2
+          && kept.bank === 'A' && kept.cleared.st === 0 && kept.cleared.empty, JSON.stringify(kept));
+        // v95: a 0.94 project's BREAK on its ten slots of then: bank A, the same place (a lock, a pattern too); a user
+        // preset of then too; a track on another machine untouched
+        const m95 = await page.evaluate(() => {
+          const I = window.__impakt, P = I.P, s = JSON.parse(I.serialState());
+          delete s.v95;
+          const t = s.tracks[5]; t.p[P.MACH] = (29 + 0.5) / 64; t.p[P.A] = (3 + 0.5) / 10; t.steps[1] = { on: 1, l: { [P.A]: (7 + 0.5) / 10 } };
+          const u = s.tracks[6]; u.p[P.MACH] = (2 + 0.5) / 64; u.p[P.A] = 0.123;
+          const r = I.migrate(s), a = r.tracks[5], o = r.tracks[6];
+          const up = I.destPreset({ m: 29, name: 'OLD', p: { [P.A]: (6 + 0.5) / 10, [P.E]: 0.3 }, dv: s.v, m90: 1, p94: 1 });
+          return { slot: I.brkLabel(Math.floor(a.p[P.A] * 60)), lk: I.brkLabel(Math.floor(a.steps[1].l[P.A] * 60)), other: o.p[P.A], flag: r.v95, pre: I.brkLabel(Math.floor(up.p[P.A] * 60)), pf: up.p95 };
+        });
+        ok('BREAK v95: a 0.94 project\'s slots are bank A\'s (slot 4: A4, a lock on 8: A8), a user preset\'s too (7: A7), another machine untouched',
+          m95.slot === 'A4' && m95.lk === 'A8' && m95.other === 0.123 && m95.flag === 1 && m95.pre === 'A7' && m95.pf === 1, JSON.stringify(m95));
       }
       // FX: T8 on VERB (from the picker's FX family), its MAIN and MORE pages, SRC on SUM (the pads before it marked), its
       // screen (what it takes, its levels, its decay), to ECHO with SRC and the side kept, a preset keeping SRC, TIME on the tempo
@@ -2283,7 +2316,7 @@ function testWav(bpm, bars, variant) {
       await page.reload(); await page.waitForTimeout(300);
       const m14 = await page.evaluate(() => { const s = window.__impakt.state, P = window.__impakt.P, t = s.tracks[2], l = t.steps[0].l;
         return { v: s.v, a: t.p[P.A], b: t.p[P.B], skp: t.p[106], swp: t.p[108], lk: Object.keys(l).sort().join(), lb: l[P.B], lc: l[P.C], o: [s.tracks[4].p[106], s.tracks[4].p[108]].join() }; });
-      ok('version-14 project migrated (BREAK: slot 1, MODE kept, no SKIP / SWAP, its locks)', m14.v === 26 && m14.a === 0.05 && m14.b === 0.75 && m14.skp === 0 && m14.swp === 0
+      ok('version-14 project migrated (BREAK: slot 1, MODE kept, no SKIP / SWAP, its locks; v95: slot 1 is A1)', m14.v === 26 && Math.abs(m14.a - 20.5 / 60) < 1e-9 && m14.b === 0.75 && m14.skp === 0 && m14.swp === 0
         && m14.lk === '4,5' && m14.lb === 0.25 && m14.lc === 0.2 && m14.o === '0,0', JSON.stringify(m14));
       // v15: no FX machines: their MORE side arrives at 0 (as the engine starts it)
       await page.evaluate(() => {

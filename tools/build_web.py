@@ -37,7 +37,7 @@ def brand_svg(name, cls):
     return svg.replace('<svg ', '<svg class="%s" aria-hidden="true" focusable="false" ' % cls, 1).replace(' role="img"', '').replace(re.search(r' aria-label="[^"]*"', svg).group(0), '')
 tpl = tpl.replace('<!--BRAND:wordmark-->', brand_svg('wordmark', 'wm'))
 head, body = tpl.split('<!--BODY-->', 1)
-app_js = '\n'.join(open('web/src/' + f, encoding='utf-8').read() for f in ('chimera_names.js', 'presets.js', 'preset_levels.js', 'preset_tone.js', 'lfo_tables.js', 'app.js'))
+app_js = '\n'.join(open('web/src/' + f, encoding='utf-8').read() for f in ('chimera_names.js', 'presets.js', 'preset_levels.js', 'preset_tone.js', 'lfo_tables.js', 'brk_tempo.js', 'app.js'))
 # CHIMERA's bank (v66): its index in the page (the names, the map, the outlines; the engine's copy is posted from it),
 # its sounds beside it, fetched the first time a track plays CHIMERA: each bank/chimera.N.bin as text, its base64 in
 # parts of 9 MB (bank/chimera.N.P.txt: where the page is hosted, only text, media and web files are served). CHIM_PARTS:

@@ -54,14 +54,79 @@ float kth (float* a, int n, int k)
 
 void BreakBank::reset()
 {
-    ver = 1; job = -1; jpos = jhop = jacc = 0;
-    for (int s = 0; s < BRK_SLOTS; ++s) { state[s] = 0; len[s] = 0; bars[s] = 0; b[s].len = 0; b[s].L16 = 16; b[s].bars = 1; b[s].bpm = 120.0f; }
+    ver = 1; job = -1; jpos = jhop = jacc = 0; fjob = -1; fwant = 0; refused = 0;
+    for (int s = 0; s < BRK_SLOTS; ++s) { state[s] = 0; len[s] = 0; bars[s] = 0; nch[s] = 0; b[s].len = 0; b[s].L16 = 16; b[s].bars = 1; b[s].bpm = 120.0f; }
+    // the factory's pieces, set aside (each break its own: played once, kept); the rest for the user's loops
+    int c = 0;
+    for (int f = 0; f < BRK_FACT; ++f)
+    {
+        const int n = drumLen (f), k = (n + BRK_CH - 1) / BRK_CH;
+        for (int i = 0; i < k; ++i) tab[f][i] = (unsigned short) c++;
+        nch[f] = k; state[f] = 3; len[f] = n; bars[f] = drumBars (f);
+        b[f].bpm = drumBpm (f); b[f].bars = bars[f]; b[f].L16 = 16 * bars[f];
+    }
+    nfree = 0;
+    for (int i = BRK_NCH - 1; i >= c; --i) freeL[nfree++] = (unsigned short) i;
+    nuser = nfree;
 }
 
+// a factory slot plays itself or nothing (not yet played: nothing); a user's slot, else the next loop ready in its bank
 int BreakBank::resolve (int s) const
 {
-    for (int k = 0; k < BRK_SLOTS; ++k) { const int q = (s + k) % BRK_SLOTS; if (state[q] == 2) return q; }
+    if (s < 0 || s >= BRK_SLOTS) return -1;
+    if (s < BRK_FACT) return state[s] == 2 ? s : -1;
+    const int b0 = s - s % BRK_BANK;
+    for (int k = 0; k < BRK_BANK; ++k) { const int q = b0 + (s - b0 + k) % BRK_BANK; if (state[q] == 2) return q; }
     return -1;
+}
+
+bool BreakBank::take (int s, const short* x, int n)
+{
+    if (s < BRK_FACT || s >= BRK_SLOTS || n <= 0 || n > BRK_CAP) return false;
+    const int k = (n + BRK_CH - 1) / BRK_CH;
+    if (k > nfree + nch[s]) return false;                       // (no room: the slot keeps what it had)
+    drop (s);
+    for (int i = 0; i < k; ++i) tab[s][i] = freeL[--nfree];
+    nch[s] = k;
+    for (int i = 0; i < k; ++i) __builtin_memcpy (pool + (int) tab[s][i] * BRK_CH, x + i * BRK_CH, (unsigned long) mini (BRK_CH, n - i * BRK_CH) * sizeof (short));
+    return true;
+}
+
+void BreakBank::drop (int s)
+{
+    if (s < BRK_FACT || s >= BRK_SLOTS) return;
+    for (int i = nch[s] - 1; i >= 0; --i) freeL[nfree++] = tab[s][i];
+    nch[s] = 0;
+}
+
+void BreakBank::copyOut (int s, short* out) const
+{
+    const int n = len[s];
+    for (int i = 0; i * BRK_CH < n; ++i) __builtin_memcpy (out + i * BRK_CH, pool + (int) tab[s][i] * BRK_CH, (unsigned long) mini (BRK_CH, n - i * BRK_CH) * sizeof (short));
+}
+
+// the factory break wanted most, played a little at a time; done, its level (as a record's), into its pieces, then read
+// like a loop handed over
+int BreakBank::factory (int budget, const int* want)
+{
+    if (fjob < 0)
+    {
+        int best = -1, pri = 0;
+        for (int f = 0; f < BRK_FACT; ++f) if (state[f] == 3 && want[f] > pri) { pri = want[f]; best = f; }
+        if (best < 0) return 0;
+        drumBegin (dj, best); fjob = best;
+    }
+    if (! drumStep (dj, fbuf, budget)) return 0;
+    const int f = fjob, n = dj.len;
+    const float g = drumGain (dj);
+    for (int i = 0; i < n; ++i)
+    {
+        const float v = clampf (drumLimit (fbuf[i] * g) * 32767.0f, -32767.0f, 32767.0f);
+        pool[((int) tab[f][i >> 12] << 12) | (i & (BRK_CH - 1))] = (short) (v + (v >= 0.0f ? 0.5f : -0.5f));
+    }
+    len[f] = n; bars[f] = drumBars (f); state[f] = 1; ++ver;
+    fjob = -1;
+    return 1;
 }
 
 // the slots waiting are read in turn: the three bands' energy every 64 samples, then (finish) the slices
@@ -81,12 +146,11 @@ int BreakBank::work (int budget)
             biquad (c[2], 200.0f, 0.7071f, true);   biquad (c[3], 2500.0f, 0.7071f, false);   // the snare's
             biquad (c[4], 5000.0f, 0.5412f, true);  biquad (c[5], 5000.0f, 1.3066f, true);    // the cymbals'
         }
-        const short* x = mem (job);
         const int n = len[job], end = mini (n, jpos + budget);
         budget -= end - jpos;
         for (int i = jpos; i < end; ++i)
         {
-            const float v = (float) x[i] * (1.0f / 32768.0f);
+            const float v = (float) at (job, i) * (1.0f / 32768.0f);
             for (int k = 0; k < 3; ++k)
             {
                 const float y = biquadRun (c[2 * k + 1], z[2 * k + 1], biquadRun (c[2 * k], z[2 * k], v));
@@ -113,7 +177,6 @@ int BreakBank::work (int budget)
 void BreakBank::finish (int s)
 {
     BrkInfo& B = b[s];
-    const short* x = mem (s);
     const int n = len[s], H = jhop;
     B.len = n; B.bars = bars[s];
     B.L16 = 16 * B.bars;
@@ -186,7 +249,7 @@ void BreakBank::finish (int s)
         const bool snare = rise[1] > 2.5f && rise[2] > 2.0f && after[1] > 0.7f * mean[1];
         B.cls[k] = kick ? 1 : (snare ? 2 : 0);
         double e = 0.0; int ne = 0;
-        for (int i = a; i < mini (a + 960, n); ++i) { const double v = (double) x[i]; e += v * v; ++ne; }
+        for (int i = a; i < mini (a + 960, n); ++i) { const double v = (double) at (s, i); e += v * v; ++ne; }
         strength[k] = ne ? (float) __builtin_sqrt (e / (double) ne) : 0.0f;
         smax = maxf (smax, strength[k]);
     }
@@ -196,7 +259,7 @@ void BreakBank::finish (int s)
     for (int i = 0; i < BRK_NPEAK; ++i)
     {
         int m = 0;
-        for (int j = (int) ((long long) i * n / BRK_NPEAK); j < (int) ((long long) (i + 1) * n / BRK_NPEAK); ++j) { const int v = x[j] < 0 ? -x[j] : x[j]; if (v > m) m = v; }
+        for (int j = (int) ((long long) i * n / BRK_NPEAK); j < (int) ((long long) (i + 1) * n / BRK_NPEAK); ++j) { const int x = at (s, j), v = x < 0 ? -x : x; if (v > m) m = v; }
         B.peak[i] = (unsigned char) (255.0f * minf (1.0f, (float) m / (0.95f * 32767.0f)) + 0.5f);
     }
 }
@@ -216,35 +279,75 @@ static void stopSlot (Engine& e, int s)
 
 void Engine::breakSet (int s, int n, int bars)
 {
-    if (s < 0 || s >= BRK_SLOTS) return;
+    if (s < BRK_FACT || s >= BRK_SLOTS) return;
     stopSlot (*this, s);
     if (brk.job == s) brk.job = -1;
-    if (n < BRK_RATE / 10 || n > BRK_CAP || bars < 1 || bars > BRK_MAXBARS) { brk.state[s] = 0; brk.len[s] = 0; ++brk.ver; return; }
+    if (n < BRK_RATE / 10 || n > BRK_CAP || bars < 1 || bars > BRK_MAXBARS) { brk.drop (s); brk.state[s] = 0; brk.len[s] = 0; ++brk.ver; return; }
+    if (! brk.take (s, brk.stage, n)) { ++brk.refused; ++brk.ver; return; }    // (the pool is full: the slot keeps its loop)
     brk.len[s] = n; brk.bars[s] = bars; brk.state[s] = 1; ++brk.ver;
 }
 
 void Engine::breakClear (int s)
 {
-    if (s < 0 || s >= BRK_SLOTS) return;
+    if (s < BRK_FACT || s >= BRK_SLOTS) return;
     stopSlot (*this, s);
     if (brk.job == s) brk.job = -1;
+    brk.drop (s);
     brk.state[s] = 0; brk.len[s] = 0; ++brk.ver;
 }
 
 void Engine::breakBars (int s, int bars)
 {
-    if (s < 0 || s >= BRK_SLOTS || brk.state[s] == 0) return;
-    breakSet (s, brk.len[s], bars);
+    if (s < BRK_FACT || s >= BRK_SLOTS || brk.state[s] == 0 || bars < 1 || bars > BRK_MAXBARS) return;
+    stopSlot (*this, s);
+    if (brk.job == s) brk.job = -1;
+    brk.bars[s] = bars; brk.state[s] = 1; ++brk.ver;          // (read again: its slices on the new bars)
 }
 
-void Engine::breakWork (int budget) { brk.work (budget); }
+void Engine::breakWant (int bank) { if (bank >= 0 && bank < BRK_FBANKS) brk.fwant |= 1 << bank; }
 
+// the loops handed over, read; the factory breaks the tracks want, played (their own slot first, then the slots their
+// p-locks name, then the rest of their bank, for SWAP; then the banks a host showed). A budget past 2^24 does it all
+// at once (a project opened in a plugin: a bounce may follow)
+void Engine::breakWork (int budget)
+{
+    int want[BRK_FACT];
+    for (int f = 0; f < BRK_FACT; ++f) want[f] = 0;
+    for (int t = 0; t < NUM_TRACKS; ++t)
+    {
+        const Track& tk = tr[t];
+        if (machineOf (tk.p[P_MACH]) != M_BREAK) continue;
+        const int s = idxOf (tk.p[P_A], BRK_SLOTS);
+        if (s < BRK_FACT) { want[s] = 4; for (int k = s - s % BRK_BANK; k < s - s % BRK_BANK + BRK_BANK; ++k) if (! want[k]) want[k] = 2; }
+        for (int st = 0; st < NUM_STEPS; ++st)
+        {
+            const float v = tk.lock[st][P_A];
+            if (v < 0.0f) continue;
+            const int q = idxOf (v, BRK_SLOTS);
+            if (q < BRK_FACT && want[q] < 3) want[q] = 3;
+        }
+    }
+    for (int f = 0; f < BRK_FACT; ++f) if (! want[f] && ((brk.fwant >> (f / BRK_BANK)) & 1)) want[f] = 1;
+    const int fb = maxi (256, budget / 16);
+    for (int k = 0; k < 64; ++k)
+    {
+        const int did = brk.factory (fb, want);
+        brk.work (budget);
+        if (! did || budget < (1 << 24)) break;
+    }
+}
+
+// the version, the share of the user's pool taken, the loads refused (no room), the factory break being played (-1:
+// none); then per slot its state, tempo, bars, seconds
 void Engine::breakSlots (float* out) const
 {
     out[0] = (float) brk.ver;
+    out[1] = brk.nuser > 0 ? (float) (brk.nuser - brk.nfree) / (float) brk.nuser : 0.0f;
+    out[2] = (float) brk.refused;
+    out[3] = (float) brk.fjob;
     for (int s = 0; s < BRK_SLOTS; ++s)
     {
-        float* o = out + 1 + s * BRK_SLOT_INFO;
+        float* o = out + BRK_SLOT_HEAD + s * BRK_SLOT_INFO;
         o[0] = (float) brk.state[s];
         o[1] = brk.state[s] == 2 ? brk.b[s].bpm : (brk.len[s] > 0 ? (float) ((double) brk.bars[s] * 240.0 * BRK_RATE / brk.len[s]) : 0.0f);
         o[2] = (float) brk.bars[s];
@@ -307,9 +410,9 @@ void Engine::breakTrigger (Voice& v, const float* P)
     int flags = 0, bi = own;
     if (u[10] < P[P_BSWP])
     {
-        // SWAP: the same 16th of another slot (the bar goes on, in another loop)
-        int cand[BRK_SLOTS], nc = 0;
-        for (int q = 0; q < BRK_SLOTS; ++q) if (q != own && brk.ready (q)) cand[nc++] = q;
+        // SWAP: the same 16th of another slot of its bank (the bar goes on, in another loop)
+        int cand[BRK_BANK], nc = 0;
+        for (int q = own - own % BRK_BANK; q < own - own % BRK_BANK + BRK_BANK; ++q) if (q != own && brk.ready (q)) cand[nc++] = q;
         if (nc > 0) { bi = cand[mini ((int) (u[11] * (float) nc), nc - 1)]; flags |= 32; }
     }
     const BrkInfo& B = brk.b[bi];
@@ -437,13 +540,12 @@ void Engine::breakRender (Voice& v, const float* P, int n, float* out)
             BrkSeg& g = s.s[j];
             if (! g.on) continue;
             const BrkInfo& G = brk.b[g.brk];
-            const short* mem = brk.mem (g.brk);
             const double len = (double) G.len;
             double p = g.pos - floord_ (g.pos / len) * len;
             const int i0 = mini ((int) p, G.len - 1);
             const int i1 = i0 + 1 < G.len ? i0 + 1 : (g.dir > 0 ? 0 : i0);
             const float fr = (float) (p - (double) i0);
-            const float a0 = (float) mem[i0], a1 = (float) mem[i1];
+            const float a0 = (float) brk.at (g.brk, i0), a1 = (float) brk.at (g.brk, i1);
             float w = 1.0f;
             if (! g.loop)
             {
@@ -499,7 +601,7 @@ void Engine::breakRender (Voice& v, const float* P, int n, float* out)
 
 // the screen: the slot under the knob (its slices, what each starts with, its waveform); the cursor, the last trig
 //   0 on, 1 the slot shown (-1: none ready), 2 its 16ths, 3 the cursor (16ths, -1: elsewhere), 4 the slice, 5 LEN (16ths,
-//   0 FREE), 6 what the trig did (1 RAND, 2 REV, 4 STUT, 8 PJMP, 16 SKIP, 32 SWAP), 7 the pitch jump, 8 slots ready,
+//   0 FREE), 6 what the trig did (1 RAND, 2 REV, 4 STUT, 8 PJMP, 16 SKIP, 32 SWAP), 7 the pitch jump, 8 slots ready in its bank,
 //   9 the tempo, 10 the direction, 11 the level, 12 the slot playing (-1: none), 13 its 16ths, 14 the knob's slot,
 //   15 the bars; then per slice its class + 4 x its strength (0..15), then the waveform (0..1)
 void Engine::breakInfo (int ti, float* out) const
@@ -508,7 +610,7 @@ void Engine::breakInfo (int ti, float* out) const
     if (ti < 0 || ti >= NUM_TRACKS) return;
     const Track& t = tr[ti];
     const int knob = idxOf (t.p[P_A], BRK_SLOTS), bi = brk.resolve (knob);
-    int nr = 0; for (int q = 0; q < BRK_SLOTS; ++q) if (brk.ready (q)) ++nr;
+    int nr = 0; for (int q = knob - knob % BRK_BANK; q < knob - knob % BRK_BANK + BRK_BANK; ++q) if (brk.ready (q)) ++nr;
     out[1] = (float) bi; out[8] = (float) nr; out[14] = (float) knob; out[12] = -1.0f; out[3] = -1.0f;
     if (bi < 0) return;
     const BrkInfo& B = brk.b[bi];

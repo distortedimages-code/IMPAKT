@@ -1,35 +1,47 @@
 // IMPAKT — BREAK: a break slicer (machine 35). Own implementation.
 //
-//  SLOTS    ten loops the user loads (shared by every BREAK track of the project). The host hands each one over mono, at
-//           32 kHz, levelled and cut to its bars (breakSet: the page decodes the file, the plugin keeps the slots in its
-//           state); the engine then reads it, a little every block (breakWork): 16 slices a bar on the grid, each one
-//           moved onto the attack nearest to it, what it starts with (kick, snare, anything else), its waveform.
+//  SLOTS    six banks of ten (v95): two of factory breaks (F1, F2: played by sk_drums the first time a track wants
+//           them), four of loops the user loads (A .. D; shared by every BREAK track of the project). The host hands
+//           a loop over mono, at 32 kHz, levelled and cut to its bars (breakSet, from the staging buffer: the page
+//           decodes the file, the plugin keeps the slots in its state); the engine then reads it, a little every
+//           block (breakWork): 16 slices a bar on the grid, each one moved onto the attack nearest to it, what it
+//           starts with (kick, snare, anything else), its waveform. The loops share one pool, in pieces of 4096
+//           samples (the factory's set aside): a slot takes what its loop needs.
 //  SLICES   a trig plays its slot from a slice: its own step's (STEP: trigs on every step play the loop as recorded) or
 //           the one SLCE (or NOTE) names, for LEN 16ths or on to the next trig. SYNC keeps the loop on the project's
 //           tempo without changing its pitch: each 16th of it starts on the grid (the project's swing too) and plays to
 //           its end (a slower tempo leaves a breath after each, a faster one cuts them). VARI plays it like a sample:
 //           speed and pitch follow the project's tempo against the loop's own. TUNE transposes.
-//  CHOP     what each trig may do instead, by chance: the same 16th of another loaded slot (SWAP: the bar goes on, in
-//           another break), another slice (RAND, preferring one that starts like its own), backwards (REV), its start
+//  CHOP     what each trig may do instead, by chance: the same 16th of another slot of its bank (SWAP: the bar goes on,
+//           in another break), another slice (RAND, preferring one that starts like its own), backwards (REV), its start
 //           repeated (STUT), an octave, a fifth or a fourth away (PJMP), silence (SKIP); SEED fixes the draws to the step
 //           (the same chops on every pass). DUST: the record and the sampler (crackle, hiss, a darker top, a softer,
 //           crunchier stage).
 #pragma once
 
 #include "sk_math.h"
+#include "sk_drums.h"
 
 namespace sk {
 
 enum {
-    BRK_SLOTS = 10, BRK_MAXBARS = 8, BRK_MAXLEN = 16 * BRK_MAXBARS, BRK_NPEAK = 128, BRK_LENS = 8, BRK_SEEDS = 33,
+    BRK_BANK = 10, BRK_FBANKS = 2, BRK_BANKS = 6,
+    BRK_SLOTS = BRK_BANK * BRK_BANKS,        // 60: F1 F2 (0 .. 19, the factory's), A B C D (20 .. 59, the user's)
+    BRK_FACT = BRK_BANK * BRK_FBANKS, BRK_USER = BRK_SLOTS - BRK_FACT,
+    BRK_MAXBARS = 8, BRK_MAXLEN = 16 * BRK_MAXBARS, BRK_NPEAK = 128, BRK_LENS = 8, BRK_SEEDS = 33,
     BRK_RATE = 32000,
     BRK_CAP = 20 * BRK_RATE,                 // samples a slot holds (20 s)
+    BRK_CH = 4096, BRK_CHS = BRK_CAP / BRK_CH + 1,   // the pool's pieces, and how many a slot may take
+    BRK_NCH = 2688,                          // the pool: 86 s of pieces for the factory's 20, 255 s for the user's
     BRK_HOP = 64, BRK_HOPS = BRK_CAP / BRK_HOP + 2,
     BRK_SEGS = 4,                            // pieces of a loop sounding at once (the one playing, the ones fading)
     BRK_HEAD = 16,
     BRK_INFO = BRK_HEAD + BRK_MAXLEN + BRK_NPEAK,
+    BRK_SLOT_HEAD = 4,                       // for the hosts: the version, the pool used, the loads refused, the factory
     BRK_SLOT_INFO = 4                        // per slot, for the hosts: state, tempo, bars, seconds
 };
+static_assert (DR_PATS == BRK_FACT, "a factory slot for each groove");
+static_assert (DR_RATE == BRK_RATE, "the factory's rate is the slots'");
 
 struct BrkInfo
 {
@@ -44,24 +56,37 @@ struct BrkInfo
 struct BreakBank
 {
     int     ver;                             // moves on every change (the hosts show the slots again)
-    int     state[BRK_SLOTS];                // 0 empty, 1 waiting to be read, 2 ready
+    int     state[BRK_SLOTS];                // 0 empty, 1 waiting to be read, 2 ready, 3 a factory break not played yet
     int     len[BRK_SLOTS], bars[BRK_SLOTS]; // as handed over
     BrkInfo b[BRK_SLOTS];
+    // the pool: each slot's pieces (tab), the free ones (the user's slots draw on them), loads refused for want of room
+    unsigned short tab[BRK_SLOTS][BRK_CHS];
+    int     nch[BRK_SLOTS];
+    unsigned short freeL[BRK_NCH];
+    int     nfree, nuser, refused;
     // the slot being read: where, the band filters (low, mid, high: two biquads each), each band's energy per hop
     int     job, jpos, jhop, jacc;
     float   z[6][2], c[6][5];
     float   acc[3];
     float   env[3][BRK_HOPS];
     float   onv[BRK_HOPS], tmp[BRK_HOPS];
-    short   pool[BRK_SLOTS * BRK_CAP];
+    // the factory break being played (-1: none), its take, which banks a host showed (rendered even when no track asks)
+    int     fjob, fwant;
+    DrumJob dj;
+    float   fbuf[DR_MAXLEN];
+    short   stage[BRK_CAP];                  // a loop from the host, before breakSet takes it
+    short   pool[BRK_NCH * BRK_CH];
 
-    short*       mem (int s)       { return pool + s * BRK_CAP; }
-    const short* mem (int s) const { return pool + s * BRK_CAP; }
+    inline short at (int s, int i) const     { return pool[((int) tab[s][i >> 12] << 12) | (i & (BRK_CH - 1))]; }
     void  reset();
     int   ready (int s) const      { return s >= 0 && s < BRK_SLOTS && state[s] == 2; }
-    int   resolve (int s) const;                // the slot played for a knob on s: s, else the next one ready (-1: none)
+    int   resolve (int s) const;                // the slot played for a knob on s: s, else the next one ready in its bank (-1: none)
     int   work (int budget);                    // reads the waiting slots, budget samples at most; 1 when one is done
     void  finish (int s);
+    bool  take (int s, const short* x, int n);  // a user slot gets n samples (its old pieces back to the pool first)
+    void  drop (int s);                         // a user slot gives its pieces back
+    void  copyOut (int s, short* out) const;    // its samples, in one piece (the plugin's project)
+    int   factory (int budget, const int* want);   // plays the factory break wanted most; 1 when one is done
 };
 
 // a piece of a loop that sounds: from a slice's attack to the next one (SYNC), or on (VARI), forward or backwards

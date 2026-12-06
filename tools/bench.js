@@ -132,8 +132,9 @@ function chimeraOps() {
 // slots), VARI, DUST
 function breakOps() {
   const ops = demo.slice(), t = 7, B = { BRND: 102, BREV: 103, BSTU: 104, BPJM: 105, BSKP: 106, BSWP: 108 };
-  ops.push(['brkfill', 0, 2, 120, 7], ['brkfill', 1, 1, 96, 11], ['brkfill', 2, 4, 150, 13]);
-  ops.push(['p', t, P.MACH, mid(29, 64)], ['p', t, P.A, mid(0, 10)], ['p', t, P.B, mid(1, 2)], ['p', t, P.C, 0], ['p', t, P.D, mid(7, 8)],
+  // (v95: the user's slots are bank A, 20 .. 29)
+  ops.push(['brkfill', 20, 2, 120, 7], ['brkfill', 21, 1, 96, 11], ['brkfill', 22, 4, 150, 13]);
+  ops.push(['p', t, P.MACH, mid(29, 64)], ['p', t, P.A, mid(20, 60)], ['p', t, P.B, mid(1, 2)], ['p', t, P.C, 0], ['p', t, P.D, mid(7, 8)],
     ['p', t, P.E, 0.6], ['p', t, P.DEC, 1], ['p', t, P.VOL, 0.4], ['p', t, B.BRND, 0.4], ['p', t, B.BREV, 0.2], ['p', t, B.BSTU, 0.3],
     ['p', t, B.BPJM, 0.2], ['p', t, B.BSWP, 0.3], ['p', t, B.BSKP, 0.05], ['mute', t, 0]);
   for (let s = 0; s < 16; s++) ops.push(['trig', t, s, 1]);

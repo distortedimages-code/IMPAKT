@@ -2051,10 +2051,12 @@ static TestLoop synthLoop (float bpm, int bars, int variant)
     for (int i = 0; i < n; ++i) T.x[(size_t) i] = (short) std::max (-32767.0, std::min (32767.0, std::round (x[(size_t) i] * g * 32767.0)));
     return T;
 }
+// (the user's slots: bank A, 20 .. 29)
+static inline int U (int s) { return BRK_FACT + s; }
 static void loadSlot (Engine* e, int s, const TestLoop& T, bool now = true)
 {
-    memcpy (e->brk.mem (s), T.x.data(), T.x.size() * sizeof (short));
-    e->breakSet (s, (int) T.x.size(), T.bars);
+    memcpy (e->brk.stage, T.x.data(), T.x.size() * sizeof (short));
+    e->breakSet (U (s), (int) T.x.size(), T.bars);
     if (now) e->breakWork (1 << 30);
 }
 
@@ -2070,13 +2072,13 @@ static int breaktest()
     // 1. what the slot reads: the tempo, a slice on each hit (a breath before it), what each starts with
     {
         loadSlot (e, 0, A0); loadSlot (e, 1, A1); loadSlot (e, 2, A2);
-        check (e->brk.ready (0) && e->brk.ready (1) && e->brk.ready (2), "three slots read", 3);
-        check (fabsf (e->brk.b[2].bpm - 137.0f) < 0.05f && e->brk.b[2].L16 == 64, "the tempo (137 BPM, 4 bars)", e->brk.b[2].bpm);
+        check (e->brk.ready (U (0)) && e->brk.ready (U (1)) && e->brk.ready (U (2)), "three slots read", 3);
+        check (fabsf (e->brk.b[U (2)].bpm - 137.0f) < 0.05f && e->brk.b[U (2)].L16 == 64, "the tempo (137 BPM, 4 bars)", e->brk.b[U (2)].bpm);
         int near = 0, tot = 0, clsOk = 0, loud = 0, loudOk = 0; double worst = 0;
         for (const auto* T : { &A0, &A1, &A2 })
         {
             const int s = T == &A0 ? 0 : (T == &A1 ? 1 : 2);
-            const BrkInfo& B = e->brk.b[s];
+            const BrkInfo& B = e->brk.b[U (s)];
             for (int k = 0; k < B.L16; ++k)
             {
                 const int d = B.onset[k] - T->at[(size_t) k];
@@ -2097,7 +2099,7 @@ static int breaktest()
         e->init (48000.f); loadSlot (e, 0, A0); loadSlot (e, 1, A1); loadSlot (e, 2, A2);
         for (int t = 0; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
         e->setParam (0, P_MACH, machineVal (M_BREAK)); e->setParam (0, P_VOL, 0.8f);
-        e->setParam (0, P_A, (slot + 0.5f) / (float) BRK_SLOTS); e->setParam (0, P_B, 0.25f);
+        e->setParam (0, P_A, (U (slot) + 0.5f) / (float) BRK_SLOTS); e->setParam (0, P_B, 0.25f);
         e->setParam (0, P_C, 0.0f); e->setParam (0, P_D, (7 + 0.5f) * LN); e->setParam (0, P_E, 0.0f); e->setParam (0, P_DEC, 1.0f);
         e->setGlobal (G_BPM, bpm); e->g[G_MXON] = 0.0f;
     };
@@ -2170,7 +2172,7 @@ static int breaktest()
         check (ratio > 1.1 && ratio < 1.4, "VARI: it rises with the tempo, about x1.25 (ratio of zero crossings)", ratio);
         setup (0, bpm0 * 1.25f); e->setTrig (0, 0, 1); e->setPlay (1);
         std::vector<float> F; render (8.0, F);
-        const double pass = e->brk.b[0].L16 * 15.0 / (bpm0 * 1.25);
+        const double pass = e->brk.b[U (0)].L16 * 15.0 / (bpm0 * 1.25);
         check (rmsDb (F, (int) (0.1 * pass * 48000), (int) (0.95 * pass * 48000)) > -30.0, "SYNC x1.25: one pass in its shorter time (level, dB)", pass);
     }
     // 4. LEN: a 16th per trig on the beats leaves the off-beats silent
@@ -2227,11 +2229,11 @@ static int breaktest()
     // 6. SWAP: always, with one other slot ready, plays that slot as itself; half the time, each trig keeps its place in
     //    the bar (the slice of its step in the loop it plays)
     {
-        e->init (48000.f); setup (0, bpm0); e->breakClear (2);
+        e->init (48000.f); setup (0, bpm0); e->breakClear (U (2));
         e->setParam (0, P_BSWP, 1.0f);
         for (int s = 0; s < 16; ++s) e->setTrig (0, s, 1); e->setPlay (1);
         std::vector<float> A; render (4.0, A);
-        setup (1, bpm0); e->breakClear (2);
+        setup (1, bpm0); e->breakClear (U (2));
         for (int s = 0; s < 16; ++s) e->setTrig (0, s, 1); e->setPlay (1);
         std::vector<float> B; render (4.0, B);
         check (diffDb (B, A) < -40.0, "SWAP 100 %, one other slot: that slot, as it plays (difference, dB)", diffDb (B, A));
@@ -2246,7 +2248,7 @@ static int breaktest()
             {
                 last = e->tr[0].hitCount; ++trigs;
                 const int k = e->tr[0].bAbs, Lp = e->brk.b[v.bs.brk].L16;
-                if (v.bs.flags & 32) { ++swaps; other[v.bs.brk]++; }
+                if (v.bs.flags & 32) { ++swaps; other[v.bs.brk - U (0)]++; }
                 if (v.bs.slice == k % Lp) ++kept;
             }
         }
@@ -2262,22 +2264,22 @@ static int breaktest()
         std::vector<float> B; render (2.0, B);
         check (diffDb (B, A) < -40.0, "SLOT 6 empty: it plays the next slot ready (slot 1 here) (difference, dB)", diffDb (B, A));
         setup (0, bpm0); e->setTrig (0, 0, 1); e->setPlay (1);
-        std::vector<float> C; render (1.0, C); e->breakClear (0); e->breakClear (1); e->breakClear (2); render (0.5, C);
+        std::vector<float> C; render (1.0, C); e->breakClear (U (0)); e->breakClear (U (1)); e->breakClear (U (2)); render (0.5, C);
         check (rmsDb (C, 48000 + 960, (int) C.size()) < -80.0, "every slot cleared while playing: silent (dB)", rmsDb (C, 48000 + 960, (int) C.size()));
         e->init (48000.f);
         for (int t = 0; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
-        e->setParam (0, P_MACH, machineVal (M_BREAK)); e->setParam (0, P_VOL, 0.8f); e->setParam (0, P_A, 0.05f); e->setParam (0, P_D, (7 + 0.5f) * LN);
+        e->setParam (0, P_MACH, machineVal (M_BREAK)); e->setParam (0, P_VOL, 0.8f); e->setParam (0, P_A, (U (0) + 0.5f) / (float) BRK_SLOTS); e->setParam (0, P_D, (7 + 0.5f) * LN);
         e->setGlobal (G_BPM, 137.0f); e->g[G_MXON] = 0.0f;
         loadSlot (e, 0, A2, false);
         std::vector<float> l (128), r (128); int blocks = 0;
         auto c0 = std::chrono::high_resolution_clock::now();
-        while (! e->brk.ready (0) && blocks < 10000) { e->process (l.data(), r.data(), 128, nullptr); ++blocks; }
+        while (! e->brk.ready (U (0)) && blocks < 10000) { e->process (l.data(), r.data(), 128, nullptr); ++blocks; }
         const double ms = std::chrono::duration<double, std::milli> (std::chrono::high_resolution_clock::now() - c0).count();
         check (blocks > 10 && blocks < 400, "a 4-bar slot handed over: read within a few hundred blocks (blocks of 128)", blocks);
         check (ms / blocks < 0.5, "reading it costs little per block (ms per block, native)", ms / blocks);
-        check (e->brk.b[0].L16 == 64 && fabsf (e->brk.b[0].bpm - 137.0f) < 0.05f, "read in steps as at once (16ths)", e->brk.b[0].L16);
-        e->breakBars (0, 2); e->breakWork (1 << 30);
-        check (e->brk.b[0].L16 == 32 && fabsf (e->brk.b[0].bpm - 68.5f) < 0.05f, "half the bars: half the tempo (BPM)", e->brk.b[0].bpm);
+        check (e->brk.b[U (0)].L16 == 64 && fabsf (e->brk.b[U (0)].bpm - 137.0f) < 0.05f, "read in steps as at once (16ths)", e->brk.b[U (0)].L16);
+        e->breakBars (U (0), 2); e->breakWork (1 << 30);
+        check (e->brk.b[U (0)].L16 == 32 && fabsf (e->brk.b[U (0)].bpm - 68.5f) < 0.05f, "half the bars: half the tempo (BPM)", e->brk.b[U (0)].bpm);
     }
     // 8. the transport stops: the loop lets go
     {
@@ -2326,6 +2328,107 @@ static int breaktest()
         for (int i = 0; i < 48000 * 10; i += 128) e->process (l.data(), r.data(), 128, nullptr);
         const double base = std::chrono::duration<double, std::milli> (std::chrono::high_resolution_clock::now() - c0).count();
         check ((cms - base) / 10000.0 * 100.0 < 3.0, "CPU of one chopped BREAK track at 170 BPM (% of real time, native)", (cms - base) / 100.0);
+    }
+    // 10. v95, the factory breaks: a track on one plays nothing until it is made, then it (made while the track plays,
+    //     a little each block, cheaply); its bank made after it (for SWAP), the other bank not; its tempo and bars as
+    //     written, as loud as a record (-17 dBFS RMS at most, the peaks under -0.5 dBFS)
+    {
+        e->init (48000.f);
+        for (int t = 0; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
+        e->setParam (0, P_MACH, machineVal (M_BREAK)); e->setParam (0, P_VOL, 0.8f); e->setParam (0, P_A, 0.5f / BRK_SLOTS);
+        e->setParam (0, P_D, (7 + 0.5f) * LN); e->setParam (0, P_DEC, 1.0f); e->setGlobal (G_BPM, 136.0f); e->g[G_MXON] = 0.0f;
+        check (e->brk.state[0] == 3 && e->brk.resolve (0) < 0, "a factory slot not made yet: it plays nothing (state 3)", e->brk.state[0]);
+        e->setTrig (0, 0, 1); e->setPlay (1);
+        std::vector<float> l (128), r (128); int blocks = 0; double ms = 0;
+        while (! e->brk.ready (0) && blocks < 20000)
+        {
+            auto c0 = std::chrono::high_resolution_clock::now();
+            e->process (l.data(), r.data(), 128, nullptr); ++blocks;
+            ms += std::chrono::duration<double, std::milli> (std::chrono::high_resolution_clock::now() - c0).count();
+        }
+        check (blocks < 1200, "F1 1 (4 bars) made and read while the track plays (blocks of 128)", blocks);
+        check (ms / blocks < 0.3, "making it costs little per block (ms per block, native, with the track playing)", ms / blocks);
+        std::vector<float> A; render (4.0, A);
+        if (getenv ("BRKDBG")) for (int q = 0; q < 16; ++q) printf ("  %.2f s: %.1f dB\n", q * 0.25, rmsDb (A, q * 12000, (q + 1) * 12000));
+        check (rmsDb (A, 24000, (int) A.size()) > -30.0, "then it plays (level, dB)", rmsDb (A, 24000, (int) A.size()));
+        int f1 = 0, f2 = 0;
+        for (int k = 0; k < 4000 && f1 < BRK_BANK; ++k) { e->process (l.data(), r.data(), 128, nullptr); f1 = 0; for (int f = 0; f < BRK_BANK; ++f) if (e->brk.ready (f)) ++f1; }
+        for (int f = BRK_BANK; f < BRK_FACT; ++f) if (e->brk.state[f] != 3) ++f2;
+        check (f1 == BRK_BANK && f2 == 0, "then the rest of its bank (F1: ten made), and not the other (F2 made)", f1 * 100 + f2);
+        const BrkInfo& B = e->brk.b[0];
+        double s2 = 0; int pk = 0;
+        for (int i = 0; i < B.len; ++i) { const int v = e->brk.at (0, i); s2 += (double) v * v; pk = std::max (pk, abs (v)); }
+        const double rms = 20 * log10 (sqrt (s2 / B.len) / 32768.0), pkd = 20 * log10 (pk / 32768.0);
+        check (fabsf (B.bpm - 136.0f) < 0.05f && B.L16 == 64, "its tempo and bars (136 BPM, 4 bars)", B.bpm);
+        check (rms > -20.0 && rms < -16.8 && pkd < -0.45, "its level: -17 dBFS RMS at most, peaks under -0.5 dBFS (RMS)", rms);
+    }
+    // 11. every factory break (a host showing both banks: all made at once, as a plugin does for a bounce): its tempo
+    //     and bars; the slices on its written kicks and snares (on a 16th, past a ghost), read as such
+    {
+        e->init (48000.f); e->breakWant (0); e->breakWant (1); e->breakWork (1 << 30);
+        int ready = 0, tempo = 0, kT = 0, kOk = 0, sT = 0, sOk = 0, lvl = 0;
+        static DrumJob dj;
+        for (int f = 0; f < BRK_FACT; ++f)
+        {
+            if (! e->brk.ready (f)) continue;
+            ++ready;
+            const BrkInfo& B = e->brk.b[f];
+            if (fabsf (B.bpm - drumBpm (f)) < 0.05f && B.bars == drumBars (f)) ++tempo;
+            double s2 = 0; for (int i = 0; i < B.len; ++i) { const double v = e->brk.at (f, i); s2 += v * v; }
+            const double rms = 20 * log10 (sqrt (s2 / B.len) / 32768.0);
+            if (rms > -21.0 && rms < -16.8) ++lvl; else printf ("     (%s: %.1f dBFS RMS)\n", drumName (f), rms);
+            drumBegin (dj, f);
+            const double st = (double) B.len / B.L16;
+            std::vector<int> kickAt;
+            for (int k = 0; k < dj.ne; ++k) if (dj.ev[k].inst == 0 && dj.ev[k].t >= 0.0) kickAt.push_back ((int) lround (dj.ev[k].t / st));
+            for (int k = 0; k < dj.ne; ++k)
+            {
+                const DrumJob::Ev& ev = dj.ev[k];
+                // (a snare with a kick under it starts like a kick)
+                if (ev.inst == 1 && ev.t >= 0.0 && std::find (kickAt.begin(), kickAt.end(), (int) lround (ev.t / st)) != kickAt.end()) continue;
+                // (the kit's first two: 0 the kick, 1 the snare; a plain stroke, not a ghost, on a 16th)
+                if (ev.t < 0.0 || ev.inst > 1 || ev.art != 0 || ev.vel < 0.5f) continue;
+                const int q = (int) lround (ev.t / st);
+                if (q >= B.L16 || fabs (ev.t - q * st) > st / 4) continue;
+                if (ev.inst == 0) { ++kT; if (B.cls[q] == 1) ++kOk; } else { ++sT; if (B.cls[q] == 2) ++sOk; else if (getenv ("BRKDBG")) printf ("     %s slice %d: snare read as %d\n", drumName (f), q, B.cls[q]); }
+            }
+        }
+        check (ready == BRK_FACT, "every factory break made and read (of 20)", ready);
+        check (tempo == BRK_FACT, "each at its written tempo and bars", tempo);
+        check (lvl == BRK_FACT, "each as loud as a record (-21 .. -17 dBFS RMS)", lvl);
+        check (kOk >= kT * 8 / 10, "their kicks: a slice on each, read as a kick (share)", (double) kOk / std::max (kT, 1));
+        check (sOk >= sT * 8 / 10, "their snares: a slice on each, read as a snare (share)", (double) sOk / std::max (sT, 1));
+    }
+    // 12. the banks: SWAP takes another slot of its own bank only; a loop past the pool's room is refused (the slot
+    //     keeps what it had), the factory's pieces untouched
+    {
+        e->init (48000.f); loadSlot (e, 0, A0); loadSlot (e, 1, A1); loadSlot (e, 10, A2);
+        for (int t = 0; t < NUM_TRACKS; ++t) e->setParam (t, P_VOL, 0.0f);
+        e->setParam (0, P_MACH, machineVal (M_BREAK)); e->setParam (0, P_VOL, 0.8f); e->setParam (0, P_A, (U (0) + 0.5f) / BRK_SLOTS);
+        e->setParam (0, P_BSWP, 1.0f); e->setGlobal (G_BPM, bpm0);
+        for (int s = 0; s < 16; ++s) e->setTrig (0, s, 1); e->setPlay (1);
+        std::vector<float> l (128), r (128); int last = -1, inA = 0, out = 0;
+        for (int i = 0; i < 48000 * 4; i += 128)
+        {
+            e->process (l.data(), r.data(), 128, nullptr);
+            const Voice& v = e->tr[0].voice[e->tr[0].cur];
+            if (e->tr[0].hitCount != last && e->tr[0].hitCount > 0) { last = e->tr[0].hitCount; if (v.bs.brk == U (1)) ++inA; else ++out; }
+        }
+        check (inA >= 30 && out == 0, "SWAP 100 % in bank A: always A 2, never B 1 (swaps in A, out of it)", inA * 100 + out);
+        const TestLoop Big = synthLoop (96.0f, 8, 0);                 // (20 s: 157 pieces)
+        int took = 0, refusedAt = -1;
+        for (int s = 0; s < BRK_USER && refusedAt < 0; ++s)
+        {
+            const int r0 = e->brk.refused;
+            loadSlot (e, s, Big, false);
+            if (e->brk.refused > r0) refusedAt = s; else ++took;
+        }
+        check (refusedAt > 0 && took * 20 >= 240, "the pool: twelve 20 s loops (240 s) at least, then one refused (loops taken)", took);
+        check (e->brk.state[U (refusedAt)] == 0 || e->brk.len[U (refusedAt)] != (int) Big.x.size(), "the refused slot keeps what it had", refusedAt);
+        int intact = 0; for (int f = 0; f < BRK_FACT; ++f) if (e->brk.state[f] == 3 && e->brk.nch[f] > 0) ++intact;
+        check (intact == BRK_FACT, "the factory's pieces set aside (slots intact)", intact);
+        e->breakClear (U (0)); loadSlot (e, refusedAt, Big);
+        check (e->brk.ready (U (refusedAt)), "a slot cleared: its room taken by the next loop", refusedAt);
     }
     printf ("%d failure(s)\n", fails);
     delete e;
@@ -7707,9 +7810,10 @@ static int sitedata (const char* decsPath, const char* outPath)
         }
         if (m == M_BREAK)
         {
-            short* mem = e->brk.mem (0);
+            short* mem = e->brk.stage;
             for (size_t i = 0; i < loop32.size(); ++i) mem[i] = (short) (std::max (-1.0f, std::min (1.0f, loop32[i])) * 32000.0f);
-            e->breakSet (0, (int) loop32.size(), 1);
+            e->breakSet (BRK_FACT, (int) loop32.size(), 1);
+            e->setParam (t, P_A, (BRK_FACT + 0.5f) / (float) BRK_SLOTS);
         }
         if (m == M_BREAK) { for (int st = 0; st < 16; ++st) e->setTrig (t, st, 1); e->setGlobal (G_BPM, 120.0f); e->setPlay (1); }   // (a slice a step)
         else e->audition (fx ? 0 : t, 1.0f);

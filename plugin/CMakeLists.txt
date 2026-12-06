@@ -102,6 +102,7 @@ target_sources(IMPAKT PRIVATE
     ../core/sk_weft.cpp
     ../core/sk_bank.cpp
     ../core/sk_break.cpp
+    ../core/sk_drums.cpp
     ../core/sk_fx.cpp
     ../core/sk_fuzz.cpp
     ../core/sk_send.cpp

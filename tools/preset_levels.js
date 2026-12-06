@@ -50,27 +50,7 @@ const OFFSET = { 'BD·VA': 2.5, 'BD·FM': 2.5, 'SD·VA': -0.5, 'SD·FM': -0.5, '
 // CHIMERA: by the category of its sample (KICK SNARE CLAP HAT PERC 808 CYMB VOX FX LOOP), as the machines of each family
 const CHIM_OFFSET = [2.5, -0.5, -1.5, -4, -3, 1.5, -4, -2, -2, -2];
 const TARGET = -21;     // LUFS-like, loudest 100 ms, single hit at full velocity
-// BREAK plays the user's loops: a loop made here (kick, snare, hats on every 16th, 120 BPM, 2 bars), levelled as the
-// page levels a loop it loads (-16 dBFS RMS), in slot 1
-function testLoop() {
-  const R = 32000, n = Math.round(2 * 240 / 120 * R), x = new Float64Array(n), pat = 'K..H.S..K.K.S..H';
-  let seed = 1234; const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2147483648 - 1; };
-  for (let k = 0; k < 32; k++) {
-    const c = pat[k % 16], t0 = Math.round(k * n / 32 + (k % 2 ? 0.006 * R : 0));
-    let ph = 0, last = 0;
-    for (let i = 0; i < Math.min(n - t0, 0.4 * R); i++) {
-      const t = i / R, nz = rnd(), hp = nz - last; last = nz;
-      let y = (c === 'H' ? 0.22 : 0.12) * hp * Math.exp(-t / 0.03);
-      if (c === 'K') { ph += 2 * Math.PI * (48 + 130 * Math.exp(-t / 0.03)) / R; y += 0.9 * Math.sin(ph) * Math.exp(-t / 0.22); }
-      if (c === 'S') y += 0.45 * nz * Math.exp(-t / 0.11) + 0.35 * Math.sin(2 * Math.PI * 190 * t) * Math.exp(-t / 0.07);
-      x[t0 + i] += y * Math.min(1, i / 8);
-    }
-  }
-  let s2 = 0, pk = 0; for (const v of x) { s2 += v * v; pk = Math.max(pk, Math.abs(v)); }
-  const g = Math.min(Math.pow(10, -16 / 20) / Math.sqrt(s2 / n), Math.pow(10, -0.5 / 20) / pk);
-  return Int16Array.from(x, v => Math.max(-32767, Math.min(32767, Math.round(v * g * 32767))));
-}
-const LOOP = testLoop();
+// BREAK (v95): each preset plays the factory break it names, made by the engine as a track plays it
 const ONLY = process.argv[2] || null;    // optional: one machine id, report only (no file written; --write: its levels into the file)
 const WRITE1 = ONLY && process.argv.includes('--write');
 const out = {}, report = [];
@@ -91,9 +71,8 @@ PR.MACH_IDS.forEach((id, m) => {
     x.sk_set_global(48, 0);                          // DAC off, mix helpers off
     if (id === 'CHIMERA') loadBank(x);
     if (id === 'BREAK') {
-      new Int16Array(x.memory.buffer, x.sk_break_mem(0), LOOP.length).set(LOOP);
-      x.sk_break_set(0, LOOP.length, 2);
-      for (let i = 0; i < 400; i++) x.sk_process(128);   // (the slot is read over a few blocks)
+      const slot = Math.min(59, Math.floor(p[3] * 60));      // (P.A: its slot)
+      for (let i = 0; i < 6000; i++) { x.sk_process(128); if (new Float32Array(x.memory.buffer, x.sk_break_slots(), 4 + 60 * 4)[4 + slot * 4] === 2) break; }
       x.sk_set_global(0, 120);
     }
     x.sk_audition(0, 1, 0);

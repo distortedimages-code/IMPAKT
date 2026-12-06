@@ -183,17 +183,17 @@ int main (int argc, char** argv)
                "machine " + juce::String (m) + " mask " + juce::String (mask) + " in " + juce::String (pkIn, 3) + " out " + juce::String (pkOut, 3));
     }
 
-    // BREAK: a loop into slot 4 (as the page sends it: mono, 32 kHz, 16-bit, one bar at 120), read over the next blocks,
-    // kept in the project (a new instance has it at once), cleared
+    // BREAK: a loop into A4 (v95: slot 23; as the page sends it: mono, 32 kHz, 16-bit, one bar at 120), read over the next
+    // blocks, kept in the project (a new instance has it at once), cleared; the meters: the head, then 4 values a slot
     {
-        const int n = 64000;
+        const int n = 64000, S = sk::BRK_FACT + 3, at = sk::BRK_SLOT_HEAD + S * sk::BRK_SLOT_INFO;
         juce::MemoryBlock smp ((size_t) n * 2, true);
         auto* x = static_cast<short*> (smp.getData());
         for (int i = 0; i < n; ++i) x[i] = (short) (9000.0 * std::sin (i * 0.05) * std::exp (-(i % 4000) / 900.0));
-        proc.loadBreakSlot (3, 1, "TEST LOOP", smp);
+        proc.loadBreakSlot (S, 1, "TEST LOOP", smp);
         for (int i = 0; i < 400; ++i) { buf.clear(); proc.processBlock (buf, midi); }
-        const float st = proc.meters.brkSlots[3 * sk::BRK_SLOT_INFO].load(), bpm = proc.meters.brkSlots[3 * sk::BRK_SLOT_INFO + 1].load();
-        check ("BREAK: a loop into a slot, read (ready, 120 BPM, its name)", st == 2.0f && std::abs (bpm - 120.0f) < 0.1f && proc.getBreakName (3) == "TEST LOOP",
+        const float st = proc.meters.brkSlots[at].load(), bpm = proc.meters.brkSlots[at + 1].load();
+        check ("BREAK: a loop into a slot, read (ready, 120 BPM, its name)", st == 2.0f && std::abs (bpm - 120.0f) < 0.1f && proc.getBreakName (S) == "TEST LOOP",
                "state " + juce::String (st) + " bpm " + juce::String (bpm));
         juce::MemoryBlock saved; proc.getStateInformation (saved);
         ImpaktProcessor p2;
@@ -201,13 +201,13 @@ int main (int argc, char** argv)
         p2.setStateInformation (saved.getData(), (int) saved.getSize());
         buf.clear(); p2.processBlock (buf, midi);
         juce::MemoryBlock again; p2.getStateInformation (again);
-        check ("BREAK: the slot kept in the project (read at once, the same project saved again)", p2.meters.brkSlots[3 * sk::BRK_SLOT_INFO].load() == 2.0f
-               && p2.getBreakName (3) == "TEST LOOP" && again == saved, juce::String ((int) saved.getSize()) + " bytes");
-        auto* ob = new juce::DynamicObject(); ob->setProperty ("ops", juce::JSON::parse ("[[\"bclr\", 3]]"));   // (as the page sends it)
+        check ("BREAK: the slot kept in the project (read at once, the same project saved again)", p2.meters.brkSlots[at].load() == 2.0f
+               && p2.getBreakName (S) == "TEST LOOP" && again == saved, juce::String ((int) saved.getSize()) + " bytes");
+        auto* ob = new juce::DynamicObject(); ob->setProperty ("ops", juce::JSON::parse ("[[\"bclr\", " + juce::String (S) + "]]"));   // (as the page sends it)
         p2.pushOpsFromUi (juce::var (ob));
         buf.clear(); p2.processBlock (buf, midi);
-        check ("BREAK: a slot cleared", p2.meters.brkSlots[3 * sk::BRK_SLOT_INFO].load() == 0.0f && p2.getBreakName (3).isEmpty(),
-               "state " + juce::String (p2.meters.brkSlots[3 * sk::BRK_SLOT_INFO].load()) + " name '" + p2.getBreakName (3) + "' ver " + juce::String (p2.meters.brkVer.load()));
+        check ("BREAK: a slot cleared", p2.meters.brkSlots[at].load() == 0.0f && p2.getBreakName (S).isEmpty(),
+               "state " + juce::String (p2.meters.brkSlots[at].load()) + " name '" + p2.getBreakName (S) + "' ver " + juce::String (p2.meters.brkVer.load()));
     }
 
     // CUBE (v74): a bank into place 3 (as the page sends it: 64 waves of 256 samples, 16-bit), its versions made over the

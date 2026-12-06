@@ -138,6 +138,7 @@ void ImpaktProcessor::applyOp (const EngineOp& o)
         case EngineOp::Chim:       meters.chimT.store (o.t, std::memory_order_relaxed); break;
         case EngineOp::BreakClear: e.breakClear (o.t); break;
         case EngineOp::BreakBars:  e.breakBars (o.t, o.p); break;
+        case EngineOp::BreakWant:  e.breakWant (o.t); break;
         case EngineOp::Cube:       meters.cubeT.store (o.t, std::memory_order_relaxed); break;
         case EngineOp::Eprom:      meters.epromT.store (o.t, std::memory_order_relaxed); break;
         case EngineOp::Pow:        e.powStart (o.t); break;
@@ -201,6 +202,7 @@ void ImpaktProcessor::pushOpsFromUi (const juce::var& payload)
         else if (name == "chm")   { op.type = EngineOp::Chim; op.t = inum (1); }
         else if (name == "bclr")  { op.type = EngineOp::BreakClear; op.t = inum (1); if (op.t >= 0 && op.t < sk::BRK_SLOTS) { const juce::ScopedLock sl (stateLock); brkNames[op.t] = {}; } }
         else if (name == "bbar")  { op.type = EngineOp::BreakBars; op.t = inum (1); op.p = inum (2); }
+        else if (name == "bwnt")  { op.type = EngineOp::BreakWant; op.t = inum (1); }      // (v95: a factory bank the page shows)
         else if (name == "cube")  { op.type = EngineOp::Cube; op.t = inum (1); }
         else if (name == "eprom") { op.type = EngineOp::Eprom; op.t = inum (1); }
         else if (name == "pow")   { op.type = EngineOp::Pow; op.t = inum (1); }      // v93: POW!: a run on the track
@@ -310,6 +312,18 @@ void ImpaktProcessor::pushStateOps (const juce::var& st)
     // v90: the modulators. A project saved before them (no "v90") has its LFOs' and followers' destinations (now the first
     // route of M1..M4) on the 38 of before: onto the grid of 256 (the same place in the list), on its steps too
     const bool pre90 = ! st.hasProperty ("v90");
+    // v92: EPROM's FMT (EXP / LIN, then TZ too) and its SIDE (three pages, then four: SCAN); a project saved before (no
+    // "v92") has SCAN's places at EPROM's defaults, on its steps too (as the page's migrate does)
+    const bool pre92 = ! st.hasProperty ("v92");
+    const int epFmt = sk::sideParam (1);
+    // v94: HALO's written progressions: a project saved before them (no "v94") has PROG on the 28 of then (WALK the
+    // last): the same progression on the grid of 36 (WALK still the last), for STRUM too; HALO's FAN (S3) at rest
+    const bool pre94 = ! st.hasProperty ("v94");
+    auto prog94 = [&] (double raw) { const int i = idx (raw, 28); return mid (i == 27 ? sk::HALO_PROGS - 1 : i, sk::HALO_PROGS); };
+    const int haloFan = sk::sideParam (2);
+    // v95: BREAK's banks: a project saved before them (no "v95") has SLOT on the ten slots of then: they are bank A now
+    const bool pre95 = ! st.hasProperty ("v95");
+    auto slot95 = [&] (double raw) { return mid (sk::BRK_FACT + idx (raw, 10), sk::BRK_SLOTS); };
     auto isDest90 = [] (int i) { return i == sk::P_LDST || i == sk::P_L2DS || i == sk::P_E1DS || i == sk::P_E2DS; };
     auto dest90 = [&] (double raw) { return mid (idx (raw, sk::NUM_LFO_DEST), sk::MOD_DEST_SLOTS); };
     // v7 -> v8: PRISM's WDTH becomes bipolar (12 o'clock = the whole band, a band narrows to the right): the old
@@ -438,6 +452,16 @@ void ImpaktProcessor::pushStateOps (const juce::var& st)
                 else if (ver < 19 && machine == sk::M_HALO && i == sk::P_B) v = progIn (raw);
                 else if (ver < 20 && (machine == sk::M_HALO || machine == sk::M_STRUM) && i == sk::P_F) v = sideIn (machine, raw);
                 else if (i == sk::P_DEC) v = decIn (machine, v);
+                if (pre92 && machine == sk::M_EPROM)
+                {
+                    const int q = sk::sideIndex (i);
+                    if (q >= 14 && q < 21) v = sideDefault (machine, i);
+                    else if (i == epFmt) v = mid (idx (v, 2), 3);
+                    else if (i == sk::P_F) v = mid (idx (v, 3), 4);
+                }
+                if (pre94 && (machine == sk::M_HALO || machine == sk::M_STRUM) && i == sk::P_B) v = prog94 (v);
+                if (pre94 && machine == sk::M_HALO && i == haloFan) v = 0.0f;
+                if (pre95 && machine == sk::M_BREAK && i == sk::P_A) v = slot95 (v);
                 pushOp ({ EngineOp::Param, t, 0, i, v });
             }
             if (pre82 && machine == sk::M_HOWL)
@@ -530,6 +554,12 @@ void ImpaktProcessor::pushStateOps (const juce::var& st)
                     const bool lockH82 = pre82 && stepMachine == sk::M_HOWL, lockH83 = pre83 && stepMachine == sk::M_HOWL;
                     if (lockH83 && locks->hasProperty ("0") && machine != sk::M_HOWL)
                         for (int q = pre82 ? sk::HW_TIME + 1 : sk::HW_TGHT; q < sk::HW_NSIDE; ++q) pushOp ({ EngineOp::Lock, t, s, sk::sideParam (q), sideDefault (sk::M_HOWL, sk::sideParam (q)) });
+                    // (v92: a step locked onto EPROM from another machine, saved before SCAN: SCAN's places at EPROM's
+                    // defaults in its locks; v94: onto HALO, its FAN at rest)
+                    if (pre92 && locks->hasProperty ("0") && stepMachine == sk::M_EPROM && machine != sk::M_EPROM)
+                        for (int q = 14; q < 21; ++q) if (! locks->hasProperty (juce::Identifier (juce::String (sk::sideParam (q))))) pushOp ({ EngineOp::Lock, t, s, sk::sideParam (q), sideDefault (sk::M_EPROM, sk::sideParam (q)) });
+                    if (pre94 && locks->hasProperty ("0") && stepMachine == sk::M_HALO && machine != sk::M_HALO)
+                        pushOp ({ EngineOp::Lock, t, s, haloFan, 0.0f });
                     for (const auto& kv : locks->getProperties())
                     {
                         const int pi = kv.name.toString().getIntValue();
@@ -562,6 +592,10 @@ void ImpaktProcessor::pushStateOps (const juce::var& st)
                         else if (ver < 19 && stepMachine == sk::M_HALO && pi == sk::P_B) v = progIn (raw);
                         else if (ver < 20 && (stepMachine == sk::M_HALO || stepMachine == sk::M_STRUM) && pi == sk::P_F) v = sideIn (stepMachine, raw);
                         else if (pi == sk::P_DEC) v = decIn (stepMachine, v);
+                        if (pre92 && stepMachine == sk::M_EPROM) { if (pi == epFmt) v = mid (idx (v, 2), 3); else if (pi == sk::P_F) v = mid (idx (v, 3), 4); }
+                        if (pre94 && (stepMachine == sk::M_HALO || stepMachine == sk::M_STRUM) && pi == sk::P_B) v = prog94 (v);
+                        if (pre94 && stepMachine == sk::M_HALO && pi == haloFan) v = 0.0f;
+                        if (pre95 && stepMachine == sk::M_BREAK && pi == sk::P_A) v = slot95 (v);
                         pushOp ({ EngineOp::Lock, t, s, pi, v });
                     }
                 }
@@ -608,20 +642,22 @@ juce::String ImpaktProcessor::getStateJson() const
 
 // The project: "IMPAKT1", the page's JSON, then the RAM machine's buffers ("RAM1", how many, and for each one its
 // track, length, sample rate and 16-bit samples, little-endian), then BREAK's slots ("BRK1", how many, and for each one
-// its slot, length, bars, name and samples: mono, 32 kHz), then CUBE's banks ("CUB1", how many, and for each one its
+// its slot among the user's (0 .. 39: banks A .. D, v95; 0 .. 9 before, bank A), length, bars, name and samples: mono,
+// 32 kHz), then CUBE's banks ("CUB1", how many, and for each one its
 // place, length, name and 16-bit samples: up to 64 waves of 256). A project saved before v37 ends after the JSON, one
 // saved before v51 after the buffers, one saved before v74 after the slots.
 static constexpr int ramMagic = 0x314D4152;   // "RAM1"
 static constexpr int brkMagic = 0x314B5242;   // "BRK1"
 static constexpr int cubMagic = 0x31425543;   // "CUB1"
 
-// a loop from the page: written while the audio thread waits, then read by the engine over the next blocks
+// a loop from the page into one of the user's slots (v95: 20 .. 59, banks A .. D): written while the audio thread
+// waits, then read by the engine over the next blocks
 void ImpaktProcessor::loadBreakSlot (int slot, int bars, const juce::String& name, const juce::MemoryBlock& samples)
 {
-    if (slot < 0 || slot >= sk::BRK_SLOTS) return;
+    if (slot < sk::BRK_FACT || slot >= sk::BRK_SLOTS) return;
     const int n = juce::jmin ((int) (samples.getSize() / sizeof (short)), (int) sk::BRK_CAP);
     suspendProcessing (true);
-    if (n > 0) memcpy (engine->brk.mem (slot), samples.getData(), (size_t) n * sizeof (short));
+    if (n > 0) memcpy (engine->brk.stage, samples.getData(), (size_t) n * sizeof (short));
     engine->breakSet (slot, n, bars);
     suspendProcessing (false);
     const juce::ScopedLock sl (stateLock);
@@ -657,16 +693,18 @@ void ImpaktProcessor::getStateInformation (juce::MemoryBlock& destData)
         out.write (engine->ramMem[t], (size_t) len * sizeof (short));
     }
     int nb = 0;
-    for (int k = 0; k < sk::BRK_SLOTS; ++k) if (engine->brk.state[k] > 0) ++nb;
+    for (int k = sk::BRK_FACT; k < sk::BRK_SLOTS; ++k) if (engine->brk.state[k] > 0) ++nb;
     out.writeInt (brkMagic);
     out.writeInt (nb);
-    for (int k = 0; k < sk::BRK_SLOTS; ++k)
+    std::vector<short> tmp ((size_t) sk::BRK_CAP);
+    for (int k = sk::BRK_FACT; k < sk::BRK_SLOTS; ++k)
     {
         if (engine->brk.state[k] <= 0) continue;
         const int len = engine->brk.len[k];
-        out.writeInt (k); out.writeInt (len); out.writeInt (engine->brk.bars[k]);
+        out.writeInt (k - sk::BRK_FACT); out.writeInt (len); out.writeInt (engine->brk.bars[k]);
         out.writeString (getBreakName (k));
-        out.write (engine->brk.mem (k), (size_t) len * sizeof (short));
+        engine->brk.copyOut (k, tmp.data());
+        out.write (tmp.data(), (size_t) len * sizeof (short));
     }
     int nc = 0;
     for (int k = 0; k < sk::CUBE_BANKS; ++k) if (engine->cube.len[k] > 0) ++nc;
@@ -712,7 +750,7 @@ void ImpaktProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
     // BREAK's slots (none in an older project), read at once: a bounce may follow
     juce::String names[sk::BRK_SLOTS];
-    for (int k = 0; k < sk::BRK_SLOTS; ++k) engine->breakClear (k);
+    for (int k = sk::BRK_FACT; k < sk::BRK_SLOTS; ++k) engine->breakClear (k);
     if (in.getNumBytesRemaining() >= 8 && in.readInt() == brkMagic)
     {
         const int count = in.readInt();
@@ -720,10 +758,10 @@ void ImpaktProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             const int k = in.readInt(), len = in.readInt(), bars = in.readInt();
             const auto name = in.readString();
-            if (k < 0 || k >= sk::BRK_SLOTS || len < 0 || len > sk::BRK_CAP || in.getNumBytesRemaining() < (juce::int64) len * 2) break;
-            in.read (engine->brk.mem (k), len * (int) sizeof (short));
-            engine->breakSet (k, len, bars);
-            names[k] = name;
+            if (k < 0 || k >= sk::BRK_USER || len < 0 || len > sk::BRK_CAP || in.getNumBytesRemaining() < (juce::int64) len * 2) break;
+            in.read (engine->brk.stage, len * (int) sizeof (short));
+            engine->breakSet (sk::BRK_FACT + k, len, bars);
+            names[sk::BRK_FACT + k] = name;
         }
     }
     engine->breakWork (1 << 30);
@@ -766,6 +804,9 @@ void ImpaktProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         for (int i = 0; i < scope.blockSize1; ++i) applyOp (fifoData[(size_t) (scope.startIndex1 + i)]);
         for (int i = 0; i < scope.blockSize2; ++i) applyOp (fifoData[(size_t) (scope.startIndex2 + i)]);
     }
+    // (v95: a bounce: the factory breaks the tracks want are played before the audio, not a little each block; when
+    // they are all there, this finds nothing to do)
+    if (isNonRealtime()) engine->breakWork (1 << 30);
 
     sk::HostTime ht {};
     if (auto* ph = getPlayHead())
@@ -947,8 +988,8 @@ void ImpaktProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     if (engine->brk.ver != brkSeen)
     {
         brkSeen = engine->brk.ver;
-        float si[1 + sk::BRK_SLOTS * sk::BRK_SLOT_INFO]; engine->breakSlots (si);
-        for (int k = 0; k < sk::BRK_SLOTS * sk::BRK_SLOT_INFO; ++k) meters.brkSlots[k].store (si[1 + k], std::memory_order_relaxed);
+        float si[sk::BRK_SLOT_HEAD + sk::BRK_SLOTS * sk::BRK_SLOT_INFO]; engine->breakSlots (si);
+        for (int k = 0; k < sk::BRK_SLOT_HEAD + sk::BRK_SLOTS * sk::BRK_SLOT_INFO; ++k) meters.brkSlots[k].store (si[k], std::memory_order_relaxed);
         float pk[sk::BRK_NPEAK];
         for (int s = 0; s < sk::BRK_SLOTS; ++s)
         {

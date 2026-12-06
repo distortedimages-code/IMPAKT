@@ -11,7 +11,7 @@
 struct EngineOp
 {
     enum Type : int { Param, Trig, Lock, ClearLocks, Ratchet, Len, Speed, Mute, Global, Play, Audition, Reset, Panic, Scale, QTrack, Spec,
-                      Rec, RamStart, RamClear, Prism, Trigless, Halo, Break, BreakClear, BreakBars, Fxm,
+                      Rec, RamStart, RamClear, Prism, Trigless, Halo, Break, BreakClear, BreakBars, BreakWant, Fxm,
                       Release, PatCur, PatAll, PatEdit, PatClear, PatQueue, PatChain, PatChainLen, PatChg, Ribbon, Chim, Cube, CubeClear, West, RamCopy, RamSwap, Touch, Radio, Eprom, Pow };
     int type = Param;
     int t = 0, s = 0, p = 0;
@@ -122,7 +122,7 @@ public:
         std::atomic<float> chim[sk::CHIM_INFO];
         std::atomic<float> mod[sk::MOD_INFO * sk::NUM_TRACKS];     // v90: per track, the modulators' place, value, peak, input (Engine::modInfo)
         // BREAK's slots (state, tempo, bars, seconds) and their waveforms, copied when they change (brkVer moves last)
-        std::atomic<float> brkSlots[sk::BRK_SLOTS * sk::BRK_SLOT_INFO];
+        std::atomic<float> brkSlots[sk::BRK_SLOT_HEAD + sk::BRK_SLOTS * sk::BRK_SLOT_INFO];   // (v95: the head first)
         std::atomic<float> brkPeaks[sk::BRK_SLOTS * sk::BRK_NPEAK];
         std::atomic<int> brkVer { 0 };
         // RADIO (v87): the track the page shows (its receiver, the loop, the history's peaks), the four receivers
