@@ -89,14 +89,16 @@ EXPORT(sk_fx_info)     const float* sk_fx_info()
 static float GLINFO[22];
 static float HALOINFO[sk::HALO_INFO];
 static float BRKINFO[sk::BRK_INFO];
-// BREAK's slots: the page writes a loop into its slot (sk_break_mem, at most sk_break_cap samples), then hands it over
-static float BRKSLOTS[1 + sk::BRK_SLOTS * sk::BRK_SLOT_INFO];
+// BREAK's slots: the page writes a loop into the staging buffer (sk_break_mem, at most sk_break_cap samples), then hands
+// it to a user's slot (sk_break_set: 20 .. 59); sk_break_want: a factory bank the page shows (its breaks played)
+static float BRKSLOTS[sk::BRK_SLOT_HEAD + sk::BRK_SLOTS * sk::BRK_SLOT_INFO];
 static float BRKPEAKS[sk::BRK_NPEAK];
-EXPORT(sk_break_mem)   short* sk_break_mem (int s)                       { return E.brk.mem (s < 0 ? 0 : (s >= sk::BRK_SLOTS ? sk::BRK_SLOTS - 1 : s)); }
+EXPORT(sk_break_mem)   short* sk_break_mem (int s)                       { (void) s; return E.brk.stage; }
 EXPORT(sk_break_cap)   int    sk_break_cap()                             { return sk::BRK_CAP; }
 EXPORT(sk_break_set)   void   sk_break_set (int s, int n, int bars)      { E.breakSet (s, n, bars); }
 EXPORT(sk_break_clear) void   sk_break_clear (int s)                     { E.breakClear (s); }
 EXPORT(sk_break_bars)  void   sk_break_bars (int s, int bars)            { E.breakBars (s, bars); }
+EXPORT(sk_break_want)  void   sk_break_want (int bank)                   { E.breakWant (bank); }
 EXPORT(sk_break_ver)   int    sk_break_ver()                             { return E.brk.ver; }
 EXPORT(sk_break_slots) const float* sk_break_slots()                     { E.breakSlots (BRKSLOTS); return BRKSLOTS; }
 EXPORT(sk_break_peaks) const float* sk_break_peaks (int s)               { E.breakPeaks (s, BRKPEAKS); return BRKPEAKS; }

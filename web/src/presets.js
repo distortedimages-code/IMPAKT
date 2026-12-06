@@ -24,6 +24,9 @@ const IMPAKT_PRESETS = (() => {
   // BREAK: a LEN, SYNC / VARI (its MODE, b)
   const len = n => { const i = ['1/32', '1/16', '1/8', '3/16', '1/4', '1/2', '1 BAR', 'FREE'].indexOf(n); if (i < 0) throw new Error('len ' + n); return ix(i, 8); };
   const VARI = ix(1, 2);
+  // (v95) a factory break, its slot among the sixty (F1, F2: these twenty, in core/sk_drums.cpp's order)
+  const brk = n => { const i = ['CHAPEL', 'PONDER', 'GHOSTS', 'BONGO', 'VETO', 'PROXY', 'STAIRS', 'BONES', 'SMOKE', 'HEAT',
+    'CHILL', 'SHUFFL', 'STOMP', 'PARADE', 'CONGA', 'FOURS', 'ROLLS', 'LAZY', 'PROUD', 'GEARS'].indexOf(n); if (i < 0) throw new Error('break ' + n); return ix(i, 60); };
   // FX: ECHO's zones, SYNC / FREE (ECHO, BEND), BEND's divisions and repeats and corrupt modes, TAPE's machines, CODEC's
   // INV, what a trig does (ACT: IN, or the gesture)
   const pick = (list, n, what) => { const i = list.indexOf(n); if (i < 0) throw new Error(what + ' ' + n); return ix(i, list.length); };
@@ -1038,28 +1041,29 @@ const IMPAKT_PRESETS = (() => {
     ['AE', 'STAIR BUILD', { D: .6, a: ch('9TH'), b: pg('STAIR'), c: .65, d: .62, e: .4, sw: .35, fan: .35, harm: hm('LEAD'), df: .2, wd: .8, rv: .4 }],
   ],
   // ------------------------------------------------------------------ BREAK: the break slicer
-  // (ways of playing the loops the user loads: which slot is the track's, a preset leaves it; SWAP reaches the others)
+  // (ways of playing a break: a track already on BREAK keeps its slot; one that comes to BREAK with a preset takes the
+  // factory break it names, a: brk(); SWAP reaches the others of its bank)
   'BREAK': [
-    ['GOLDIE', 'TIMELESS ROLL', { rn: .1, sd: ix(3, 33), e: .12, rv: .12 }],
-    ['GOLDIE', 'INNER CITY SWAP', { xp: .15, rn: .12, su: .06, sd: ix(9, 33), e: .1 }],
-    ['PHOTEK', 'NINJA CUTS', { rn: .28, su: .12, rr: .06, sd: ix(5, 33), fq: .82 }],
-    ['PHOTEK', 'HIDDEN CAMERA', { d: len('1/8'), e: .15, rv: .15, fq: .78 }],
-    ['BUKEM', 'ATMOSPHERIC ROLL', { xp: .1, e: .25, rv: .25 }],
-    ['BUKEM', 'HORIZON DUB', { sk: .1, e: .3, rv: .3, dl: .15 }],
-    ['SQPR', 'COME ON MY SELECTOR', { xp: .3, rn: .45, su: .35, rr: .15, pj: .2 }],
-    ['SQPR', 'BIG LOADER SWAP', { xp: .5, rn: .15, su: .1, sd: ix(14, 33) }],
-    ['AFX', 'DRILL STUTTER', { su: .5, rn: .3, pj: .25, rr: .1 }],
-    ['AFX', 'CORNISH SHUFFLE', { su: .18, sk: .08, e: .2 }],
-    ['VSNARE', 'ROSZ CHOPS', { d: len('1/16'), xp: .35, rn: .6, su: .5, rr: .25, pj: .3 }],
-    ['DJSHDW', 'ENDTRODUCING DUST', { b: VARI, e: .55, fq: .72 }],
-    ['DJSHDW', 'LEVEE WEIGHT', { b: VARI, T: st(-2), e: .2, dr: .2 }],
-    ['BOC', 'HI SCORES BAP', { b: VARI, T: st(-3), e: .6, fq: .68, bt: .1 }],
-    ['FLYLO', 'LOFI SWAY', { xp: .1, sk: .12, e: .45, fq: .7 }],
-    ['PREFUSE', 'GLITCH HOP SNIPS', { d: len('1/8'), rn: .3, su: .2, sk: .15, sd: ix(12, 33) }],
-    ['CLARK', 'BACKWARDS', { rr: .35, rn: .2, sd: ix(7, 33) }],
-    ['AE', 'ANVIL VAPOUR', { xp: .25, rn: .3, rr: .2, su: .2, e: .2, bt: .2 }],
-    ['PLAID', 'BROKEN ROOMS', { xp: .2, rn: .12, ir: 'SALON', im: .25 }],
-    ['HUDMO', 'BIG BEAT BUTTER', { b: VARI, dr: .25, pn: .3 }],
+    ['GOLDIE', 'TIMELESS ROLL', { a: brk('CHAPEL'), rn: .1, sd: ix(3, 33), e: .12, rv: .12 }],
+    ['GOLDIE', 'INNER CITY SWAP', { a: brk('PONDER'), xp: .15, rn: .12, su: .06, sd: ix(9, 33), e: .1 }],
+    ['PHOTEK', 'NINJA CUTS', { a: brk('GHOSTS'), rn: .28, su: .12, rr: .06, sd: ix(5, 33), fq: .82 }],
+    ['PHOTEK', 'HIDDEN CAMERA', { a: brk('PROXY'), d: len('1/8'), e: .15, rv: .15, fq: .78 }],
+    ['BUKEM', 'ATMOSPHERIC ROLL', { a: brk('SMOKE'), xp: .1, e: .25, rv: .25 }],
+    ['BUKEM', 'HORIZON DUB', { a: brk('LAZY'), sk: .1, e: .3, rv: .3, dl: .15 }],
+    ['SQPR', 'COME ON MY SELECTOR', { a: brk('HEAT'), xp: .3, rn: .45, su: .35, rr: .15, pj: .2 }],
+    ['SQPR', 'BIG LOADER SWAP', { a: brk('PROUD'), xp: .5, rn: .15, su: .1, sd: ix(14, 33) }],
+    ['AFX', 'DRILL STUTTER', { a: brk('BONGO'), su: .5, rn: .3, pj: .25, rr: .1 }],
+    ['AFX', 'CORNISH SHUFFLE', { a: brk('SHUFFL'), su: .18, sk: .08, e: .2 }],
+    ['VSNARE', 'ROSZ CHOPS', { a: brk('BONES'), d: len('1/16'), xp: .35, rn: .6, su: .5, rr: .25, pj: .3 }],
+    ['DJSHDW', 'ENDTRODUCING DUST', { a: brk('VETO'), b: VARI, e: .55, fq: .72 }],
+    ['DJSHDW', 'LEVEE WEIGHT', { a: brk('STAIRS'), b: VARI, T: st(-2), e: .2, dr: .2 }],
+    ['BOC', 'HI SCORES BAP', { a: brk('CHILL'), b: VARI, T: st(-3), e: .6, fq: .68, bt: .1 }],
+    ['FLYLO', 'LOFI SWAY', { a: brk('PARADE'), xp: .1, sk: .12, e: .45, fq: .7 }],
+    ['PREFUSE', 'GLITCH HOP SNIPS', { a: brk('GEARS'), d: len('1/8'), rn: .3, su: .2, sk: .15, sd: ix(12, 33) }],
+    ['CLARK', 'BACKWARDS', { a: brk('CONGA'), rr: .35, rn: .2, sd: ix(7, 33) }],
+    ['AE', 'ANVIL VAPOUR', { a: brk('ROLLS'), xp: .25, rn: .3, rr: .2, su: .2, e: .2, bt: .2 }],
+    ['PLAID', 'BROKEN ROOMS', { a: brk('FOURS'), xp: .2, rn: .12, ir: 'SALON', im: .25 }],
+    ['HUDMO', 'BIG BEAT BUTTER', { a: brk('STOMP'), b: VARI, dr: .25, pn: .3 }],
   ],
   // ------------------------------------------------------------------ the FX machines: effects on another track's sound
   // (SRC and the side shown stay the track's; at unity gain, VOL 0.8; D at the top: HOLD, the effect always open)

@@ -803,7 +803,7 @@ struct Engine
 
     // organic sample bank (µLOOP sources, FRACT)
     OrgBank org;
-    // BREAK: its ten slots (the host hands each loop over: breakSet)
+    // BREAK: its sixty slots (the host hands each of the user's loops over: breakSet; the factory's are played here)
     BreakBank brk;
     // RADIO (v87): the four receivers (their feeds, their histories); each track's two loops (the voice playing and
     // the next), the one taken last, how long each is
@@ -917,8 +917,9 @@ struct Engine
     void   choirInfo (int t, float* out) const;
     int    retrigHit;                                   // (the voice starting is a retrig's or a ratchet's)
     // BREAK (sk_break.cpp)
-    // the slots: s's loop is in brk.mem (s) (n samples, mono, 32 kHz, cut to its bars): it is read over the next blocks
-    void   breakSet (int s, int n, int bars);
+    // the slots: s's loop is in brk.stage (n samples, mono, 32 kHz, cut to its bars): it is read over the next blocks
+    void   breakSet (int s, int n, int bars);                   // a user's slot: n samples from brk.stage
+    void   breakWant (int bank);                                // a host shows factory bank `bank`: play its breaks
     void   breakClear (int s);
     void   breakBars (int s, int bars);                          // its bars again (the tempo doubled or halved)
     void   breakWork (int budget);                               // reads the slots waiting (budget samples at most)

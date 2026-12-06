@@ -1056,6 +1056,15 @@ canvas { min-width: 0; min-height: 0; }
 .lrow.sel .lnum, .lrow.sel .lmeta, .lrow.sel.empty .lname { color: var(--lcd); opacity: .75; }
 .lrow.busy .lmeta { color: inherit; }
 .lrow.drop { box-shadow: inset 0 0 0 2px var(--led-r); }
+/* (v95) the banks: F1 F2 the factory's, A .. D the user's; the track's own marked */
+.lbanks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin-bottom: 4px; }
+.lbank { display: grid; gap: 2px; justify-items: start; text-align: left; border: 0; background: none; color: inherit; box-shadow: inset 0 0 0 1px var(--lcd-dim);
+  border-radius: 2px; padding: 5px 6px; cursor: pointer; min-width: 0; }
+.lbank b { font-family: var(--f-display); font-weight: 800; font-size: 13px; line-height: 1; letter-spacing: .03em; }
+.lbank span { font-family: var(--f-px); font-size: 7px; color: var(--lcd-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.lbank.own b::after { content: ''; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--led-r); margin-left: 4px; vertical-align: 2px; }
+.lbank.sel { background: var(--lcd-ink); color: var(--lcd); box-shadow: none; }
+.lbank.sel span { color: var(--lcd); opacity: .75; }
 .lhint { margin: 0; font-family: var(--f-px); font-size: 8px; line-height: 1.5; color: var(--lcd-dim); }
 /* RADIO's receivers (v87): four tabs, the one chosen, INTERNET (a search, genres, the stations) or SHORTWAVE (the
    frequency, its mode, the bands, the receivers) */
@@ -1527,8 +1536,9 @@ canvas { min-width: 0; min-height: 0; }
     </section>
     <section class="ppanel lpanel" id="lpanel" hidden aria-label="Loops">
       <div class="phead"><b id="ltitle">LOOPS</b><span id="lsub"></span><button class="btn lbtn" id="lload" title="Load loops into the empty slots">Load</button><button class="lb" id="lclose" aria-label="Close">×</button></div>
+      <div class="lbanks" id="lbanks" role="tablist" aria-label="Banks" hidden></div>
       <div class="llist" id="llist"></div>
-      <p class="lhint" id="lhint">WAV, AIFF, MP3, M4A… mono or stereo, up to 20 s. The tempo comes from a BPM in the name, else from the length: ÷2 and ×2 fix it. On a computer, drop files on a slot.</p>
+      <p class="lhint" id="lhint">WAV, AIFF, MP3, M4A… mono or stereo, up to 20 s. The tempo comes from a BPM in the name, else from the hits: ÷2 and ×2 fix it. On a computer, drop files on a slot.</p>
       <input type="file" id="lfile" multiple hidden>
     </section>
     <section class="ppanel lpanel rpanel" id="rpanel" hidden aria-label="Receivers">

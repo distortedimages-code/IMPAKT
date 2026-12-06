@@ -293,20 +293,52 @@ const fxSrcName = mask => {
   if (ts.length > 2 && ts[ts.length - 1] - ts[0] === ts.length - 1) return 'T' + ts[0] + '–T' + ts[ts.length - 1];
   return ts.map(n => 'T' + n).join('+');
 };
-// BREAK (core/sk_break): ten slots of loops the user loads (shared by the BREAK tracks of the project), each read at
-// 32 kHz mono, at most 20 s and 8 bars; LEN; the engine's info for the screen (BRK_INFO) and for the slots
-// (ui.brks: per slot its state — 0 empty, 1 being read, 2 ready —, tempo, bars, seconds; the waveforms; the names)
-const BRK_SLOTS = 10, BRK_RATE = 32000, BRK_CAP_S = 20, BRK_MAXBARS = 8;
+// BREAK (core/sk_break): six banks of ten slots (v95). F1 and F2 hold the factory breaks (core/sk_drums: grooves
+// played by IMPAKT's own kit into their slot the first time a track wants them); A .. D the loops the user loads
+// (shared by the BREAK tracks of the project, kept in this browser or in the plugin's project), each read at 32 kHz
+// mono, at most 20 s and 8 bars, in one pool (240 s for the four banks). LEN; the engine's info for the screen
+// (BRK_INFO) and for the slots (ui.brks: per slot its state — 0 empty, 1 being read, 2 ready, 3 a factory break not
+// made yet —, tempo, bars, seconds; the waveforms; the names; head: the version, the pool's share used, the loads it
+// refused, the factory break being made)
+const BRK_BANK = 10, BRK_BANKS = ['F1', 'F2', 'A', 'B', 'C', 'D'], BRK_FACT = 20, BRK_SLOTS = 60, BRK_SLOT_HEAD = 4;
+const BRK_RATE = 32000, BRK_CAP_S = 20, BRK_MAXBARS = 8, BRK_CH = 4096, BRK_NCH = 2688;
+// the factory breaks: name, tempo, bars (core/sk_drums.cpp, in its order; test_web checks them against the engine)
+const BRK_FACTORY = [
+  ['CHAPEL', 136, 4], ['PONDER', 112, 2], ['GHOSTS', 100, 2], ['BONGO', 116, 2], ['VETO', 96, 2],
+  ['PROXY', 100, 2], ['STAIRS', 72, 2], ['BONES', 96, 2], ['SMOKE', 98, 2], ['HEAT', 112, 2],
+  ['CHILL', 110, 2], ['SHUFFL', 92, 2], ['STOMP', 103, 2], ['PARADE', 90, 2], ['CONGA', 112, 2],
+  ['FOURS', 122, 2], ['ROLLS', 118, 2], ['LAZY', 78, 2], ['PROUD', 104, 2], ['GEARS', 106, 2]];
+const brkFactLen = f => Math.round(BRK_FACTORY[f][2] * 240 / BRK_FACTORY[f][1] * BRK_RATE);
+// (the pool's pieces the user's loops share: what the factory's set aside leaves)
+const BRK_USER_CH = BRK_NCH - BRK_FACTORY.reduce((a, _, f) => a + Math.ceil(brkFactLen(f) / BRK_CH), 0);
 const BRK_LENS = ['1/32', '1/16', '1/8', '3/16', '1/4', '1/2', '1 BAR', 'FREE'];
 const BRK_MAXLEN = 16 * BRK_MAXBARS, BRK_SEEDS = 33, BRK_HEAD = 16, BRK_INFO = BRK_HEAD + 2 * BRK_MAXLEN;
 const fSlice = v => { const i = idx(v, BRK_MAXLEN + 1); return i ? 'SL ' + i : 'STEP'; };
-const brkState = s => ui.brks ? ui.brks.info[s * 4] | 0 : 0;
+const brkBank = s => Math.floor(s / BRK_BANK);
+const brkUser = s => s >= BRK_FACT;
+// a slot's short name: a factory break's own (CHAPEL), a user's bank and place (A3)
+const brkLabel = s => s < 0 ? '' : brkUser(s) ? BRK_BANKS[brkBank(s)] + (s % BRK_BANK + 1) : BRK_FACTORY[s][0];
+const brkState = s => ui.brks ? ui.brks.info[s * 4] | 0 : (s < BRK_FACT ? 3 : 0);
 const brkReady = s => brkState(s) === 2;
-// the slot a knob on s plays: s, else the next one ready (-1: none)
-const brkResolve = s => { for (let k = 0; k < BRK_SLOTS; k++) if (brkReady((s + k) % BRK_SLOTS)) return (s + k) % BRK_SLOTS; return -1; };
-const brkBars = s => s >= 0 && ui.brks ? Math.max(1, ui.brks.info[s * 4 + 2] | 0) : 1;
-const brkName = s => (ui.brkNames && ui.brkNames[s]) || '';
-const fSlot = v => { const s = idx(v, BRK_SLOTS), r = brkResolve(s); return r === s ? String(s + 1) : r < 0 ? (s + 1) + ' —' : (s + 1) + '→' + (r + 1); };
+// the slot a knob on s plays: a factory break itself (once made); a user's slot, else the next one ready in its bank
+// (-1: none)
+const brkResolve = s => {
+  if (s < 0 || s >= BRK_SLOTS) return -1;
+  if (!brkUser(s)) return brkReady(s) ? s : -1;
+  const b0 = s - s % BRK_BANK;
+  for (let k = 0; k < BRK_BANK; k++) { const q = b0 + (s - b0 + k) % BRK_BANK; if (brkReady(q)) return q; }
+  return -1;
+};
+const brkBars = s => s < 0 ? 1 : ui.brks ? Math.max(1, ui.brks.info[s * 4 + 2] | 0) : s < BRK_FACT ? BRK_FACTORY[s][2] : 1;
+const brkName = s => s >= 0 && s < BRK_FACT ? BRK_FACTORY[s][0] : (ui.brkNames && ui.brkNames[s]) || '';
+const fSlot = v => {
+  const s = idx(v, BRK_SLOTS), r = brkResolve(s);
+  if (!brkUser(s) || r === s) return brkLabel(s);
+  return r < 0 ? brkLabel(s) + ' —' : brkLabel(s) + '→' + (r % BRK_BANK + 1);
+};
+// the slots as the hosts send them (the head, then four values a slot)
+const brkUnpack = b => b && b.info && b.info.length >= BRK_SLOT_HEAD + BRK_SLOTS * 4
+  ? Object.assign({}, b, { head: b.info.slice(0, BRK_SLOT_HEAD), info: b.info.slice(BRK_SLOT_HEAD) }) : b;
 // HALO: CHRD's shapes, PROG's progressions (each trig a chord), MODE's scales (KEY: the quantiser's), WAVE's shapes
 const HALO_SHAPES = ['5TH', 'SUS2', 'SUS4', 'TRI', 'ADD9', '7TH', '9TH', '11TH', '6/9', 'QRTL', '5THS', 'CLST'];
 // (v59: the classical ones after MEDI — a canon, the pop axis, the fifties, a cadence, a turnaround, ii-V-I, the royal road,
@@ -528,7 +560,7 @@ const MACH = [
   // plays it faster or slower; TUNE transposes, DEC fades each slice (HOLD at the top); F is its switch: PLAY (these
   // knobs) or CHOP (BRK_CHOP_PAGE). The loops: the LOAD panel (ten slots)
   { id: 'BREAK', long: 'BREAK SLICER · LOOP SLOTS', p: [k('SLOT', fSlot, BRK_SLOTS), k('MODE', fL(['SYNC', 'VARI']), 2), k('SLCE', fSlice, BRK_MAXLEN + 1),
-      k('LEN', fL(BRK_LENS), 8), k('DUST', fOff(fPct)), k('SIDE', fL(['PLAY', 'CHOP']), 2)], d: [.5, 1, mid(0, 10), mid(0, 2), 0, mid(7, 8), 0, mid(0, 2)] },
+      k('LEN', fL(BRK_LENS), 8), k('DUST', fOff(fPct)), k('SIDE', fL(['PLAY', 'CHOP']), 2)], d: [.5, 1, mid(0, 60), mid(0, 2), 0, mid(7, 8), 0, mid(0, 2)] },   // (SLOT: F1's first)
   // the FX machines (core/sk_fx). A plays no sound of its own: SRC (A) is what it takes (SUM, at first: every track to
   // its left, but those an FX track before it takes; NBR the track just before; or one), MIX (E) the effect against the direct sound, F its switch: MAIN (these knobs) or MORE
   // (FX_MORE_PAGE: XF, XG, XA..XE, ACT last). TUNE and DEC: fxMeta. d: [TUNE, DEC, A..F, XA..XE, XF, XG]
@@ -1243,7 +1275,7 @@ TP[P.SDMP].sc = ['DARK', 'BRIT']; TP[P.CFRM].sc = ['DARK', 'BRIT', 'ALTO']; TP[P
 TP[P.CSIZ].sc = ['HALL', 'VAST']; TP[P.CDCY].sc = ['SHORT', 'LONG'];
 MACH.find(m => m.id === 'CHOIR').p[0].sc = ['MM', 'EE']; MACH.find(m => m.id === 'STRUM').p[3].sc = ['BLOCK', 'ROLL'];
 MACH.find(m => m.id === 'HALO').p[3].sc = ['SINE', 'METL', 'PLS'];
-MACH.find(m => m.id === 'BREAK').p[0].sc = ['1', '10'];
+MACH.find(m => m.id === 'BREAK').p[0].sc = ['F1', 'D10', 'B1'];   // (v95: six banks of ten: B's first at the middle)
 MACH.find(m => m.id === 'ITERA').p[4].sc = ['NOISE', '200ms', 'POP'];
 // GRAIN with MOD on: the same eight places, each one the attenuverter of its LFO on that control
 const GRN_MOD_PAGE = { id: 'GRN', glob: true, master: true, mod: true, ps: GRAIN_PS.map((_, i) => G.GA0 + i) };
@@ -2241,7 +2273,24 @@ function migrate(s) {
   if (r && !r.v90) toV90(r);
   if (r && !r.v92) toV92(r);
   if (r && !r.v94) toV94(r);
+  if (r && !r.v95) toV95(r);
   return r;
+}
+// v95: BREAK's banks: SLOT on the ten slots of before (the user's loops) onto bank A, the same place; on the tracks, the
+// steps that lock it, and every pattern
+const slotV95 = v => mid(BRK_FACT + idx(v, 10), BRK_SLOTS);
+function v95Track(t) {
+  const m = mof(t.p[P.MACH]);
+  if (m === BREAK_M) t.p[P.A] = slotV95(t.p[P.A]);
+  for (const st of t.steps || []) {
+    const l = st && st.l; if (!l) continue;
+    if ((P.MACH in l ? mof(l[P.MACH]) : m) === BREAK_M && P.A in l) l[P.A] = slotV95(l[P.A]);
+  }
+}
+function toV95(s) {
+  for (const t of s.tracks) v95Track(t);
+  for (const pt of s.pats || []) if (pt && pt.tracks) for (const t of pt.tracks) v95Track(t);
+  s.v95 = 1;
 }
 // v92: EPROM's FMT (EXP / LIN, now EXP / LIN / TZ) and SIDE (three sides, now four) onto their new steps; its SCAN places
 // (S15 .. S21: what another machine left there in 0.91) at their defaults, the scan off; on the tracks, the steps that
@@ -2791,7 +2840,7 @@ function patFix(s) {
   for (const t of s.tracks) { if (!Array.isArray(t.steps)) t.steps = []; while (t.steps.length < NSTEP) t.steps.push({ on: 0, l: {} }); }
 }
 // the project as it is saved (its patterns packed)
-const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, pats: state.pats.map(patPack) }));
+const serialState = () => JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, v95: 1, pats: state.pats.map(patPack) }));
 
 // GLITCH's RAND moves the tracks marked r (rx = 0): their mask, for the engine
 const rMask = s => s.tracks.reduce((m, t, i) => m | (t.rx ? 0 : 1 << i), 0) / 255;
@@ -2863,7 +2912,7 @@ const ui = {
   t: 0, page: 1, gpage: PAGES.findIndex(p => p.id === 'EQ'), ptab: 'ms', lock: null, all: false, lastP: P.TUNE, playing: false, picker: false, ratStep: -1, undo: null,
   pos: { steps: new Array(NT).fill(-1), hits: new Array(NT).fill(0), run: 0, bpm: 0, host: 0 },
   seen: new Array(NT).fill(0), flash: new Array(NT).fill(0), engine: '', ramInfo: null, ramPeaks: new Array(NT).fill(null),
-  brks: null, brkNames: new Array(BRK_SLOTS).fill(''), brkBusy: -1, brkTarget: -1, lpanel: false, lmsg: '',
+  brks: null, brkNames: new Array(BRK_SLOTS).fill(''), brkBusy: -1, brkTarget: -1, lpanel: false, lmsg: '', lbank: -1, brkWanted: 0,
   cube: null, cubes: null, cubeNames: new Array(8).fill(''), cubeMask: -1,
   radio: null, radios: null, rpanel: false, radT: -1,
   upd: null, upanel: false, updToastOff: false,     // (v87: the updater, its panel, the banner put aside)
@@ -2960,9 +3009,10 @@ const ramStore = {
 };
 
 
-// BREAK's slots. In the browser the loops are kept here (IndexedDB), one per slot: the name, the bars and the samples as
-// the engine reads them (mono, 32 kHz, 16-bit); the page keeps them too (brkMem) to hand them to the engine when it
-// starts. In the plugin they live in the project, which the host saves.
+// BREAK's slots. In the browser the user's loops are kept here (IndexedDB), one per slot (keyed by its place among the
+// user's: 0 .. 39, banks A .. D; v94's 0 .. 9 are bank A): the name, the bars and the samples as the engine reads them
+// (mono, 32 kHz, 16-bit); the page keeps them too (brkMem, by slot) to hand them to the engine when it starts. In the
+// plugin they live in the project, which the host saves.
 const brkStore = {
   db: null,
   open() {
@@ -2980,13 +3030,21 @@ const brkStore = {
     const db = await this.open();
     return new Promise((res, rej) => { const tx = db.transaction('slot', mode), q = f(tx.objectStore('slot')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); });
   },
-  put(s, rec) { return this.run('readwrite', st => st.put({ name: rec.name, bars: rec.bars, data: rec.data }, s)).catch(() => {}); },
-  del(s) { return this.run('readwrite', st => st.delete(s)).catch(() => {}); },
+  put(s, rec) { return this.run('readwrite', st => st.put({ name: rec.name, bars: rec.bars, data: rec.data }, s - BRK_FACT)).catch(() => {}); },
+  del(s) { return this.run('readwrite', st => st.delete(s - BRK_FACT)).catch(() => {}); },
   async all() {
     try {
-      const out = [];
-      for (let s = 0; s < BRK_SLOTS; s++) { const r = await this.run('readonly', st => st.get(s)); if (r && r.data && r.data.length) out.push({ slot: s, name: r.name || '', bars: r.bars | 0, data: r.data }); }
-      return out;
+      const db = await this.open();
+      return await new Promise(res => {
+        const out = [], tx = db.transaction('slot', 'readonly'), q = tx.objectStore('slot').openCursor();
+        q.onsuccess = () => {
+          const c = q.result; if (!c) return;
+          const k = c.key | 0, r = c.value;
+          if (k >= 0 && k < BRK_SLOTS - BRK_FACT && r && r.data && r.data.length) out.push({ slot: BRK_FACT + k, name: r.name || '', bars: r.bars | 0, data: r.data });
+          c.continue();
+        };
+        tx.oncomplete = () => res(out); tx.onerror = () => res(out);
+      });
     } catch (e) { return []; }
   },
 };
@@ -3032,9 +3090,12 @@ async function brkDecodeAudio(bytes) {
   return y;
 }
 // the loop's tempo and bars: a BPM in its name ("amen_137bpm", "137 BPM", "_137_") and the bars nearest its length;
-// else from its length (1, 2, 4 or 8 bars, the tempo between 70 and 190 nearest 130); a longer file: the project's
-// tempo, as many bars as fit (20 s at most)
-function brkTempo(name, secs, projBpm) {
+// else (v95) from its hits, its length helping (brk_tempo.js: a loop cut on its bars keeps them; one with a tail, a
+// pickup or half a bar more gets the tempo its hits keep and the whole bars it holds); if they say nothing, from its
+// length (1, 2, 4 or 8 bars, the tempo between 70 and 190 nearest 130); a longer file: the project's tempo, as many
+// bars as fit (20 s at most)
+function brkTempo(name, x, projBpm) {
+  const secs = x.length / BRK_RATE;
   const m = name.match(/(\d{2,3}(?:[.,]\d+)?)\s*_?bpm/i) || name.match(/(?:^|[_\- ])(\d{2,3})(?=[_\- .]|$)/);
   const hint = m ? parseFloat(m[1].replace(',', '.')) : 0;
   const BARS = [1, 2, 4, 8], fit = (bpm, b) => b * 240 / bpm <= BRK_CAP_S + 1e-6;
@@ -3043,6 +3104,7 @@ function brkTempo(name, secs, projBpm) {
     for (const b of BARS) if (fit(hint, b) && Math.abs(b * 240 / hint - secs) < Math.abs(best * 240 / hint - secs)) best = b;
     return { bpm: hint, bars: best, from: 'name' };
   }
+  try { const g = BRK_TEMPO.guess(x.length > 24 * BRK_RATE ? x.subarray(0, 24 * BRK_RATE) : x); if (g) return g; } catch (e) {}
   if (secs <= BRK_CAP_S + 0.05) {
     let best = null;
     for (const b of BARS) { const t = b * 240 / secs; if (t >= 70 && t <= 190 && (!best || Math.abs(t - 130) < Math.abs(best.bpm - 130))) best = { bpm: t, bars: b, from: 'length' }; }
@@ -3059,7 +3121,7 @@ function brkPrepare(x, name, projBpm) {
   if (!(pk > 1e-5)) throw new Error('silent');
   let i0 = 0; while (i0 < x.length && Math.abs(x[i0]) < pk * 0.05) i0++;
   const start = Math.max(0, i0 - Math.round(0.002 * BRK_RATE));
-  const t = brkTempo(name, (x.length - start) / BRK_RATE, projBpm);
+  const t = brkTempo(name, x.subarray(start), projBpm);
   const n = Math.min(Math.round(t.bars * 240 / t.bpm * BRK_RATE), BRK_CAP_S * BRK_RATE);
   const y = new Float32Array(n);
   y.set(x.subarray(start, Math.min(x.length, start + n)));
@@ -3070,47 +3132,64 @@ function brkPrepare(x, name, projBpm) {
   for (let i = 0; i < n; i++) data[i] = Math.max(-32767, Math.min(32767, Math.round(y[i] * g * 32767)));
   return { bars: t.bars, bpm: t.bpm, from: t.from, data };
 }
-// the page's own idea of the slots (before the engine runs): ready, the tempo from the bars and the length, the waveform
+// the page's own idea of the slots (before the engine runs): a factory break not made yet; a loop ready, the tempo from
+// its bars and length, its waveform; the pool's share used
 function brkLocal() {
   const info = new Array(BRK_SLOTS * 4).fill(0), peaks = [];
+  let used = 0;
   for (let s = 0; s < BRK_SLOTS; s++) {
     const r = brkMem[s], pk = new Array(128).fill(0);
-    if (r) {
+    if (s < BRK_FACT) { const f = BRK_FACTORY[s]; info.splice(s * 4, 4, 3, f[1], f[2], f[2] * 240 / f[1]); }
+    else if (r) {
+      used += Math.ceil(r.data.length / BRK_CH);
       const n = r.data.length;
       info.splice(s * 4, 4, 2, r.bars * 240 * BRK_RATE / n, r.bars, n / BRK_RATE);
       for (let i = 0; i < 128; i++) { let m = 0; for (let j = Math.floor(i * n / 128); j < Math.floor((i + 1) * n / 128); j++) m = Math.max(m, Math.abs(r.data[j])); pk[i] = Math.min(1, m / (0.95 * 32767)); }
     }
     peaks.push(pk);
   }
-  return { ver: -1, info, peaks };
+  return { ver: -1, head: [-1, used / BRK_USER_CH, 0, -1], info, peaks };
 }
+// the pool's pieces free now (the page counts its own loops; the plugin says how much is used)
+const brkFreeCh = () => {
+  if (!inPlugin) { let used = 0; for (let s = BRK_FACT; s < BRK_SLOTS; s++) if (brkMem[s]) used += Math.ceil(brkMem[s].data.length / BRK_CH); return BRK_USER_CH - used; }
+  return ui.brks && ui.brks.head ? Math.round((1 - ui.brks.head[1]) * BRK_USER_CH) : BRK_USER_CH;
+};
 const BRK_ACCEPT = 'audio/*,.wav,.wave,.aif,.aiff,.mp3,.m4a,.aac,.caf,.flac,.ogg';
-// files into the slots: the first into slot s, the next ones into the empty slots after it
+// files into the user's slots: the first into slot s, the next ones into the empty slots after it (on into the next
+// banks); with no slot, from the bank shown (A when a factory bank is)
 async function brkLoadFiles(files, s) {
   files = [...files].filter(Boolean);
   if (!files.length) return;
   backend.ensureAudio();
   const wasReady = curMachine() === BREAK_M && brkReady(idx(trk().p[P.A], BRK_SLOTS));
+  if (s >= 0 && !brkUser(s)) s = -1;
+  const from = s >= 0 ? s : (ui.lbank >= BRK_FACT / BRK_BANK ? ui.lbank * BRK_BANK : BRK_FACT), NU = BRK_SLOTS - BRK_FACT;
   const used = new Set();
-  let first = -1, done = 0, failed = [];
+  let first = -1, done = 0, failed = [], free = brkFreeCh();
   for (const f of files) {
     let slot = -1;
     if (!used.size && s >= 0) slot = s;
-    else for (let k = 0; k < BRK_SLOTS; k++) { const q = ((s < 0 ? 0 : s) + k) % BRK_SLOTS; if (!used.has(q) && brkState(q) === 0) { slot = q; break; } }
-    if (slot < 0) { failed.push(f.name + ' (the 10 slots are full)'); continue; }
+    else for (let k = 0; k < NU; k++) { const q = BRK_FACT + (from - BRK_FACT + k) % NU; if (!used.has(q) && brkState(q) === 0) { slot = q; break; } }
+    if (slot < 0) { failed.push(f.name + ' (the 40 slots are full)'); continue; }
     used.add(slot);
     ui.brkBusy = slot; brkMsg('reading “' + f.name + '”…');
     try {
       const name = f.name.replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 40);
       const x = await brkDecodeAudio(await f.arrayBuffer());
       const r = brkPrepare(x, name, state.g[G.BPM]);
+      // (the pool: what the slot held comes back to it)
+      const need = Math.ceil(r.data.length / BRK_CH), had = !inPlugin && brkMem[slot] ? Math.ceil(brkMem[slot].data.length / BRK_CH) : 0;
+      if (need > free + had) { failed.push(f.name + ' (no room left: clear a slot)'); continue; }
+      free += had - need;
       backend.brkLoad(slot, { name, bars: r.bars, data: r.data });
       if (first < 0) first = slot;
       done++;
     } catch (e) { failed.push(f.name); }
   }
   ui.brkBusy = -1;
-  // the track shown plays the first slot loaded: the one tapped, or any when its own slot was empty
+  // the track shown plays the first slot loaded: the one tapped, or any when its own slot was empty; the panel shows its bank
+  if (first >= 0) ui.lbank = brkBank(first);
   if (first >= 0 && !ui.all && curMachine() === BREAK_M && !ui.lock && (s >= 0 || !wasReady)) setTrackParam(P.A, mid(first, BRK_SLOTS));
   brkMsg(failed.length ? (done ? done + ' loaded · ' : '') + 'not loaded: ' + failed.join(', ') : done + (done > 1 ? ' loops loaded' : ' loop loaded'));
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
@@ -3135,30 +3214,51 @@ function renderLoops() {
   const panel = $('lpanel'), btn = $('mload');
   // (the same panel for CUBE's wavetables: renderCubes)
   const shownB = !ui.all && curMachine() === BREAK_M, shownC = !ui.all && curMachine() === CUBE_M;
-  if (btn) { btn.hidden = !shownB && !shownC; btn.title = shownC ? 'The wavetables CUBE reads: eight places' : 'The loops BREAK plays: ten slots'; btn.setAttribute('aria-expanded', ui.lpanel ? 'true' : 'false'); }
+  if (btn) { btn.hidden = !shownB && !shownC; btn.title = shownC ? 'The wavetables CUBE reads: eight places' : 'The loops BREAK plays: six banks of ten'; btn.setAttribute('aria-expanded', ui.lpanel ? 'true' : 'false'); }
   if (!panel) return;
   if (!shownB && !shownC) ui.lpanel = false;
   panel.hidden = !ui.lpanel;
   panel.setAttribute('aria-label', shownC ? 'Wavetables' : 'Loops');
   if ($('lfile')) $('lfile').accept = shownC ? '.wav,.wave,audio/wav,audio/x-wav' : BRK_ACCEPT;
   if (!ui.lpanel) return;
-  if (shownC) { renderCubes(); return; }
+  if (shownC) { if ($('lbanks')) $('lbanks').hidden = true; renderCubes(); return; }
   $('ltitle').textContent = 'LOOPS'; $('lload').title = 'Load loops into the empty slots'; $('llist').classList.remove('c8');
   if (ui.brkHint) $('lhint').textContent = ui.brkHint;
-  const info = ui.brks ? ui.brks.info : null, n = info ? [...Array(BRK_SLOTS).keys()].filter(brkReady).length : 0;
+  const info = ui.brks ? ui.brks.info : null, head = ui.brks && ui.brks.head;
   const cur = idx(trk().p[P.A], BRK_SLOTS);
-  $('lsub').textContent = ui.lmsg || (n ? n + ' of 10 · shared by the BREAK tracks · tap one to play it on T' + (ui.t + 1) : 'up to 10 loops, shared by the BREAK tracks');
-  $('llist').innerHTML = [...Array(BRK_SLOTS).keys()].map(s => {
-    const st = brkState(s), busy = st === 1 || ui.brkBusy === s, nm = esc(brkName(s) || (st ? 'LOOP ' + (s + 1) : ''));
+  // the bank shown: the one chosen, else the track's own
+  if (ui.lbank < 0) ui.lbank = brkBank(cur);
+  const bk = ui.lbank, fact = bk < BRK_FACT / BRK_BANK, s0 = bk * BRK_BANK;
+  // (a factory bank shown: the engine makes its breaks, even if no track plays them yet)
+  if (fact && !(ui.brkWanted & (1 << bk))) { ui.brkWanted |= 1 << bk; send(['bwnt', bk]); }
+  const tabs = $('lbanks');
+  if (tabs) {
+    tabs.hidden = false;
+    tabs.innerHTML = BRK_BANKS.map((nm, b) => {
+      let n = 0; for (let q = b * BRK_BANK; q < (b + 1) * BRK_BANK; q++) if (brkState(q) === 2 || (b < 2 && brkState(q) === 3)) n++;
+      const sub = b < BRK_FACT / BRK_BANK ? 'FACTORY' : n ? n + ' LOOP' + (n > 1 ? 'S' : '') : 'EMPTY';
+      return `<button role="tab" data-b="${b}" class="lbank${b === bk ? ' sel' : ''}${b === brkBank(cur) ? ' own' : ''}" aria-selected="${b === bk}"><b>${nm}</b><span>${sub}</span></button>`;
+    }).join('');
+    tabs.querySelectorAll('.lbank').forEach(btn => btn.onclick = () => { ui.lbank = +btn.dataset.b; renderLoops(); });
+  }
+  const nUser = [...Array(BRK_SLOTS - BRK_FACT).keys()].filter(k => brkReady(BRK_FACT + k)).length;
+  const pool = head ? Math.round(100 * head[1]) : 0;
+  $('lsub').textContent = ui.lmsg || (fact ? 'factory breaks · tap one to play it on T' + (ui.t + 1)
+    : (nUser ? nUser + ' of 40 · ' + pool + ' % of the memory · tap one to play it on T' + (ui.t + 1) : 'up to 40 loops in four banks, shared by the BREAK tracks'));
+  $('llist').innerHTML = [...Array(BRK_BANK).keys()].map(i => {
+    const s = s0 + i, st = brkState(s), busy = st === 1 || ui.brkBusy === s, nm = esc(brkName(s) || (st ? 'LOOP ' + brkLabel(s) : ''));
     const bpm = info ? info[s * 4 + 1] : 0, bars = info ? info[s * 4 + 2] | 0 : 0;
-    if (!st && !busy) return `<div class="lrow empty${s === cur ? ' sel' : ''}" data-s="${s}" role="button" tabindex="0" aria-label="Slot ${s + 1}: empty, load a loop">`
-      + `<span class="lnum">${s + 1}</span><span class="lname">Empty</span><span class="lmeta">tap to load</span></div>`;
-    return `<div class="lrow${s === cur ? ' sel' : ''}${busy ? ' busy' : ''}" data-s="${s}" role="button" tabindex="0" aria-label="Slot ${s + 1}: ${nm}">`
-      + `<span class="lnum">${s + 1}</span>${brkWave(ui.brks && ui.brks.peaks ? ui.brks.peaks[s] : null)}<span class="lname">${nm}</span>`
-      + `<span class="lmeta">${busy ? 'reading…' : (Math.round(bpm * 10) / 10) + ' BPM · ' + bars + (bars > 1 ? ' bars' : ' bar')}</span>`
-      + `<span class="lacts"><button class="lsm" data-a="half" aria-label="Half the tempo"${bars <= 1 || busy ? ' disabled' : ''}>÷2</button>`
+    const lbl = BRK_BANKS[bk] + ' ' + (i + 1);
+    if (!fact && !st && !busy) return `<div class="lrow empty${s === cur ? ' sel' : ''}" data-s="${s}" role="button" tabindex="0" aria-label="Slot ${lbl}: empty, load a loop">`
+      + `<span class="lnum">${i + 1}</span><span class="lname">Empty</span><span class="lmeta">tap to load</span></div>`;
+    const making = st === 3, meta = making ? (head && Math.round(head[3]) === s ? 'making it…' : 'made when played')
+      : busy ? 'reading…' : (Math.round(bpm * 10) / 10) + ' BPM · ' + bars + (bars > 1 ? ' bars' : ' bar');
+    const acts = fact ? '' : `<span class="lacts"><button class="lsm" data-a="half" aria-label="Half the tempo"${bars <= 1 || busy ? ' disabled' : ''}>÷2</button>`
       + `<button class="lsm" data-a="dbl" aria-label="Double the tempo"${bars >= BRK_MAXBARS || busy ? ' disabled' : ''}>×2</button>`
-      + `<button class="lsm del" data-a="del" aria-label="Clear the slot">×</button></span></div>`;
+      + `<button class="lsm del" data-a="del" aria-label="Clear the slot">×</button></span>`;
+    return `<div class="lrow${fact ? ' fact' : ''}${s === cur ? ' sel' : ''}${busy || making ? ' busy' : ''}" data-s="${s}" role="button" tabindex="0" aria-label="Slot ${lbl}: ${nm}">`
+      + `<span class="lnum">${i + 1}</span>${brkWave(!making && ui.brks && ui.brks.peaks ? ui.brks.peaks[s] : null)}<span class="lname">${nm}</span>`
+      + `<span class="lmeta">${meta}</span>${acts}</div>`;
   }).join('');
   $('llist').querySelectorAll('.lrow').forEach(row => {
     const s = +row.dataset.s;
@@ -3170,17 +3270,18 @@ function renderLoops() {
         if (a.disabled) return;
         if (a.dataset.a === 'del') {
           if (!a.classList.contains('armed')) { a.classList.add('armed'); a.textContent = 'Clear?'; clearTimeout(a.t); a.t = setTimeout(() => { a.classList.remove('armed'); a.textContent = '×'; }, 2500); return; }
-          backend.brkClear(s); brkMsg('slot ' + (s + 1) + ' cleared'); brkChanged(); return;
+          backend.brkClear(s); brkMsg('slot ' + brkLabel(s) + ' cleared'); brkChanged(); return;
         }
         const bars = info[s * 4 + 2] | 0, nb = a.dataset.a === 'half' ? bars / 2 : bars * 2;
         if (nb >= 1 && nb <= BRK_MAXBARS && Number.isInteger(nb)) backend.brkBars(s, nb);
         return;
       }
-      if (brkState(s) === 0) { open(); return; }
-      if (curMachine() === BREAK_M && !ui.all) { setTrackParam(P.A, mid(s, BRK_SLOTS)); backend.ensureAudio(); send(['aud', ui.t, 1]); renderLoops(); }
+      if (brkUser(s) && brkState(s) === 0) { open(); return; }
+      if (curMachine() === BREAK_M && !ui.all) { setTrackParam(P.A, mid(s, BRK_SLOTS)); backend.ensureAudio(); send(['aud', ui.t, 1]); brkChanged(); }
     };
     row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); } };
-    // a computer: files dropped on a slot
+    // a computer: files dropped on a slot (the user's)
+    if (!brkUser(s)) return;
     row.ondragover = e => { e.preventDefault(); row.classList.add('drop'); };
     row.ondragleave = () => row.classList.remove('drop');
     row.ondrop = e => { e.preventDefault(); e.stopPropagation(); row.classList.remove('drop'); brkLoadFiles(e.dataTransfer.files, s); };
@@ -3193,7 +3294,7 @@ function buildLoops() {
   ui.brkHint = $('lhint').textContent;
   const cubeOn = () => !ui.all && curMachine() === CUBE_M;
   f.addEventListener('change', () => { const t = ui.brkTarget; ui.brkTarget = -1; if (cubeOn()) cubeLoadFiles(f.files, t >= 0 ? t : -1); else brkLoadFiles(f.files, t >= 0 ? t : -1); });
-  $('mload').addEventListener('click', () => { ui.lpanel = !ui.lpanel; if (ui.lpanel) { ui.ppanel = false; ui.rpanel = false; renderPresets(); renderRadioPanel(); } renderLoops(); });
+  $('mload').addEventListener('click', () => { ui.lpanel = !ui.lpanel; if (ui.lpanel) { ui.lbank = -1; ui.ppanel = false; ui.rpanel = false; renderPresets(); renderRadioPanel(); } renderLoops(); });
   $('lclose').addEventListener('click', () => { ui.lpanel = false; renderLoops(); });
   $('lload').addEventListener('click', () => { ui.brkTarget = -1; f.value = ''; f.click(); });
   const panel = $('lpanel');
@@ -4414,7 +4515,7 @@ function makeWebBackend() {
       if (node) post([['bbar', slot, bars]]); else { ui.brks = brkLocal(); brkChanged(); }
     },
     send(op) {
-      if (node) post([op]); else if (op[0] === 'play' || op[0] === 'aud' || op[0] === 'pow') pending.push(op);   // (v93.1: POW! too, pressed as the audio starts)
+      if (node) post([op]); else if (op[0] === 'play' || op[0] === 'aud' || op[0] === 'pow' || op[0] === 'bwnt') pending.push(op);   // (v93.1: POW! too, pressed as the audio starts; v95: a factory bank shown)
       if (op[0] === 'rclr') ramStore.del(op[1]);
     },
     // RAM: the IN source (microphone / audio interface), asked for the first time a track records it
@@ -4530,10 +4631,12 @@ function onPos(d) {
       else { last[0] = ev[0]; last[1] = ev[1]; last[2] = ev[2]; }
     }
   }
-  // BREAK's slots, when they changed (the plugin sends their names with them)
+  // BREAK's slots, when they changed (the plugin sends their names with them); a loop the engine refused (no room)
   if (d.brks) {
-    ui.brks = d.brks;
+    const was = ui.brks && ui.brks.head ? ui.brks.head[2] : 0;
+    ui.brks = brkUnpack(d.brks);
     if (d.brks.names) ui.brkNames = d.brks.names.slice(0, BRK_SLOTS);
+    if (ui.brks.head && ui.brks.head[2] > was && was >= 0 && ui.brks.ver > 1) brkMsg('no room left for that loop: clear a slot');
     brkChanged();
   }
   // LFO / EF of every track; the followers of the track shown, as a history for its screen
@@ -5113,6 +5216,8 @@ const destPreset = x => {
     if (y.m === HALO_M) p[SQ(2)] = 0;
     y = Object.assign({}, y, { p, p94: 1 });
   }
+  // (v95: a BREAK preset saved before the banks: its slot, one of the ten of then, onto bank A)
+  if (!y.p95 && y.m === BREAK_M && P.A in y.p) y = Object.assign({}, y, { p: Object.assign({}, y.p, { [P.A]: slotV95(y.p[P.A]) }), p95: 1 });
   return y;
 };
 const destPreset0 = x => {
@@ -5290,7 +5395,7 @@ function savePreset(name) {
   const p = {};
   for (const k of ownedParams(m)) p[k] = tr.p[k];
   const old = userPresets.findIndex(x => x.m === m && x.name === name);
-  const entry = { m, name, p, dv: SV, m90: 1, p94: 1, ...(m === WEST_M ? { wst: 1 } : {}), ...(m === HOWL_M ? { h82: 1, h83: 1 } : {}) };
+  const entry = { m, name, p, dv: SV, m90: 1, p94: 1, p95: 1, ...(m === WEST_M ? { wst: 1 } : {}), ...(m === HOWL_M ? { h82: 1, h83: 1 } : {}) };
   if (old >= 0) userPresets[old] = entry; else userPresets.unshift(entry);
   presetStore.save();
   tr.pre = { m, kind: 'u', name };
@@ -5323,7 +5428,7 @@ function renamePreset(ref, name) {
 function updatePreset(ref) {
   const tr = trk();
   for (const k of ownedParams(ref.m)) ref.p[k] = tr.p[k];
-  ref.dv = SV; ref.m90 = 1; ref.p94 = 1;
+  ref.dv = SV; ref.m90 = 1; ref.p94 = 1; ref.p95 = 1;
   tr.pre = { m: ref.m, kind: 'u', name: ref.name };
   presetStore.save(); touched();
 }
@@ -5350,7 +5455,7 @@ function startSound(m) {
 const kitRound = v => Math.round(v * 1e5) / 1e5;
 function kitSnapshot(withPattern) {
   // (the sounds and the master, with the pattern playing when asked: never the project's other patterns)
-  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, pats: null, chain: null })));
+  const s = JSON.parse(JSON.stringify(Object.assign({}, state, { wst: 1, v78: 1, v82: 1, v83: 1, v90: 1, v92: 1, v94: 1, v95: 1, pats: null, chain: null })));
   delete s.pats; delete s.chain; delete s.pat; delete s.pmode; delete s.pchg;
   s.g = s.g.map(kitRound); s.g[G.LOOP] = 0;
   s.tracks.forEach(t => {
@@ -6797,7 +6902,7 @@ function renderLockbar() {
   if (!ui.lock && !ui.all && ui.key) {
     const kl = keyLayout(), tr = trk();
     const bs = brkResolve(idx(tr.p[P.A], BRK_SLOTS));
-    const what = kl.brk ? (bs < 0 ? 'NO LOOP LOADED' : 'SLOT ' + (bs + 1) + (brkName(bs) ? ' ' + esc(brkName(bs)) : '')) + ' · ITS SLICES, A BAR A ROW' : kl.fold ? scaleName(state.scale, state.qroot) + ' · 16 NOTES' : 'CHROMATIC · ' + (state.scale && tr.q === 0 ? 'TRACK OFF SCALE' : 'NO SCALE');
+    const what = kl.brk ? (bs < 0 ? 'NO LOOP LOADED' : (brkUser(bs) ? 'SLOT ' + brkLabel(bs) + (brkName(bs) ? ' ' + esc(brkName(bs)) : '') : esc(brkName(bs)))) + ' · ITS SLICES, A BAR A ROW' : kl.fold ? scaleName(state.scale, state.qroot) + ' · 16 NOTES' : 'CHROMATIC · ' + (state.scale && tr.q === 0 ? 'TRACK OFF SCALE' : 'NO SCALE');
     const o = ui.oct || 0;
     lb.innerHTML = allBtn() + keyBtn(true) + `<div class="lt">KEYBOARD · T${ui.t + 1}<small>${what}${ui.rec ? ' · REC: NOTES ON THE PLAYING STEP' : ''}</small></div>`
       + `<button class="btn octb" id="octdn" aria-label="Octave down"${keyLayout(o - 1).keys.some(n => n != null) && o > (kl.brk ? 0 : -3) ? '' : ' disabled'}>−</button>`
@@ -8580,22 +8685,24 @@ function drawBreak(c, col, w, h) {
   const knob = idx(sv(P.A), BRK_SLOTS), slot = brkResolve(knob);
   const top = 14, H = h - top;
   if (slot < 0) {
-    lcdTag(c, col, 'SLOT ' + (knob + 1), 0, 0, 'inv');
+    // (a factory break being made, or a user's bank with nothing in it)
+    const fact = !brkUser(knob);
+    lcdTag(c, col, (fact ? BRK_BANKS[brkBank(knob)] + ' ' : 'SLOT ') + brkLabel(knob), 0, 0, 'inv');
     lcdFrame(c, col, 0, top, w, H, [], null);
     c.font = col.font; c.fillStyle = col.dim; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(lcdText('No loop · tap LOAD: up to 10 (WAV, AIFF, MP3, M4A)'), w / 2, top + H / 2);
+    c.fillText(lcdText(fact ? 'Making the break…' : 'Bank ' + BRK_BANKS[brkBank(knob)] + ' is empty · tap LOAD (WAV, AIFF, MP3, M4A)'), w / 2, top + H / 2);
     c.textAlign = 'left';
     return;
   }
   const mine = bi && Math.round(bi[1]) === slot;
   const L = mine ? Math.round(bi[2]) : 16 * brkBars(slot), on = mine && bi[0] > 0.5;
   const vari = idx(sv(P.B), 2) === 1;
-  let x = lcdTag(c, col, 'SLOT ' + (slot + 1) + (brkName(slot) ? ' ' + brkName(slot).slice(0, 18) : ''), 0, 0, 'inv') + 4;
+  let x = lcdTag(c, col, brkUser(slot) ? 'SLOT ' + brkLabel(slot) + (brkName(slot) ? ' ' + brkName(slot).slice(0, 18) : '') : BRK_BANKS[brkBank(slot)] + ' ' + brkName(slot), 0, 0, 'inv') + 4;
   const bpm = ui.brks ? ui.brks.info[slot * 4 + 1] : 0;
   if (bpm) x += lcdTag(c, col, (Math.round(bpm * 10) / 10) + ' BPM', x, 0, 'box') + 4;
   if (vari) lcdTag(c, col, 'VARI', x, 0, 'box');
   const fl = on ? Math.round(bi[6]) : 0, pj = on ? Math.round(bi[7]) : 0, play = on ? Math.round(bi[12]) : -1;
-  const what = [fl & 32 ? 'SWAP ' + (play + 1) : '', fl & 1 ? 'RAND' : '', fl & 2 ? 'REV' : '', fl & 4 ? 'STUT' : '', fl & 8 ? (pj > 0 ? '+' : '') + pj : '', fl & 16 ? 'SKIP' : ''].filter(Boolean).join(' ');
+  const what = [fl & 32 ? 'SWAP ' + brkLabel(play) : '', fl & 1 ? 'RAND' : '', fl & 2 ? 'REV' : '', fl & 4 ? 'STUT' : '', fl & 8 ? (pj > 0 ? '+' : '') + pj : '', fl & 16 ? 'SKIP' : ''].filter(Boolean).join(' ');
   if (what) lcdTag(c, col, what, w, 0, 'inv', true, col.red);
   else lcdTag(c, col, on ? 'SL ' + (Math.round(bi[4]) + 1) + '/' + L : L / 16 + (L > 16 ? ' BARS' : ' BAR'), w, 0, 'box', true);
   const bars = Math.max(1, L / 16);
@@ -9684,6 +9791,6 @@ function demoState22() {
 }
 window.__impakt = { get state() { return state; }, ui, setAll, WS_PAGES, changeMachine, modDestVal, modDestOf, MOD_DEST, MODP, MOD_SLOT, MOD_TY, MOD_DST, MOD_DEP, modRoutes, setRoute, clearRoute, renderMapUI, toV90, migrate, copyTrack, pasteTrack, moveTrack, cubeState, cubeMem, ORDER, selectTrack, stateOps, demoState, demoState20, demoState21, demoState22, demoState24, migrate, setToneMore, setPTab, openModule, KMODS, PAGE_BY_ID, loopDraw, SIDE_META, sideDefs, ALLOY_M, setLen, setPtn, patKey, patName, serialState, setTMore, logoSvg, MACH, KANA, randomParams, scaleName, gMeta, PAGES, recSide,
   knobScale, paramMeta, BIPOLAR, gBip, GRN_MOD_PAGE, renderAll, setTrackParam, P, G, setGlobal, haloChordName, keyLayout,
-  presetEntries, presetValues, get userPresets() { return userPresets; }, brkDecodeAudio, brkTempo, brkPrepare, brkV15, brkResolve,
+  presetEntries, presetValues, get userPresets() { return userPresets; }, brkDecodeAudio, brkTempo, brkPrepare, brkV15, brkResolve, BRK_FACTORY, brkLabel, slotV95, destPreset,
   get brkNames() { return ui.brkNames; }, trackView, setRet, tzHandles, fltDb, fltState, toneDb, toneParams };
 })();

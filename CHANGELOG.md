@@ -1,5 +1,22 @@
 # Versions d'IMPAKT
 
+## 0.95.0
+
+- **BREAK : six banques de dix emplacements.** Le panneau LOOPS a des onglets : **F1** et **F2**, les breaks d'usine,
+  puis **A**, **B**, **C** et **D** pour vos boucles (quarante, 240 s de son à se partager). SLOT les parcourt tous
+  (CHAPEL, A3…) ; SWAP reste dans la banque de la piste.
+- **Vingt breaks d'usine**, rejoués dans l'esprit des breaks classiques par une batterie qu'IMPAKT fabrique lui-même :
+  ce ne sont pas des enregistrements.
+  - Le jeu : la caisse un peu derrière le temps, les notes fantômes, un swing par groove, aucun coup tout à fait pareil.
+  - La batterie : grosse caisse, caisse claire et son timbre, charleston, ride, crash, toms, bongos, congas, tambourin.
+  - La prise : une pièce (de la cabine sèche à la cage d'escalier), un compresseur, une bande, la bande passante d'un
+    disque.
+  - Chaque break est fait la première fois qu'une piste le joue, en une seconde ou deux.
+- **Le tempo d'une boucle chargée** vient maintenant de ses coups quand son nom n'en donne pas : une boucle avec une
+  queue, une levée ou une demi-mesure en trop trouve son tempo et ses mesures entières.
+- Les 20 presets BREAK nomment chacun un break d'usine : une piste qui passe sur BREAK par un preset joue tout de suite.
+- Les dix emplacements d'avant sont devenus la banque A : boucles, projets, p-locks et presets les retrouvent.
+
 ## 0.94.0
 
 - **Huit progressions écrites** dans PROG (HALO et STRUM) : NAPL, VEIL, LIFT, ANDA, HAZE, DORN, NOIR et STAIR, de

@@ -92,6 +92,7 @@ class ImpaktProcessor extends AudioWorkletProcessor {
         case 'radt':  this.radT = o[1]; break;
         case 'cclr':  if (x.sk_cube_clear) x.sk_cube_clear(o[1]); break;
         case 'bbar':  if (x.sk_break_bars) x.sk_break_bars(o[1], o[2]); break;
+        case 'bwnt':  if (x.sk_break_want) x.sk_break_want(o[1]); break;      // (v95: a factory bank the page shows)
         // a pad or a key let go (DEC on HOLD: its note ends); the patterns: the one playing, all emptied, the one edited,
         // one emptied, a change (mode 0 at the end, 1 at once from its start, 2 at once where it is), the chain, CHG
         case 'rel':   if (x.sk_release) x.sk_release(o[1], o[2] || 0); break;
@@ -154,7 +155,7 @@ class ImpaktProcessor extends AudioWorkletProcessor {
   }
   brkLoad(b) {
     const x = this.x, s = b.slot | 0;
-    if (!x.sk_break_mem || s < 0 || s > 9 || !b.data) return;
+    if (!x.sk_break_mem || s < 20 || s > 59 || !b.data) return;      // (v95: the user's slots, banks A .. D)
     const n = Math.min(b.data.length, x.sk_break_cap());
     new Int16Array(x.memory.buffer, x.sk_break_mem(s), n).set(b.data.subarray(0, n));
     x.sk_break_set(s, n, b.bars | 0);
@@ -250,8 +251,9 @@ class ImpaktProcessor extends AudioWorkletProcessor {
       let brks = null;
       if (x.sk_break_ver && x.sk_break_ver() !== this.brkVer) {
         this.brkVer = x.sk_break_ver();
-        const info = Array.from(new Float32Array(x.memory.buffer, x.sk_break_slots(), 41)).slice(1), pk = [];
-        for (let s = 0; s < 10; s++) pk.push(Array.from(new Float32Array(x.memory.buffer, x.sk_break_peaks(s), 128)));
+        // (v95: the head — version, pool used, loads refused, the factory break being made —, then 60 slots of 4)
+        const info = Array.from(new Float32Array(x.memory.buffer, x.sk_break_slots(), 4 + 60 * 4)), pk = [];
+        for (let s = 0; s < 60; s++) pk.push(Array.from(new Float32Array(x.memory.buffer, x.sk_break_peaks(s), 128)));
         brks = { ver: this.brkVer, info, peaks: pk };
       }
       // the patterns: playing, next, chain length and position, serial (a change), CHG, position in it, 16ths to the change

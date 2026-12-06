@@ -203,7 +203,8 @@ Quelques-unes se jouent autrement :
 - **Les machines FX** ne jouent aucun son : elles traitent celui des autres pistes (voir plus bas).
 - **CHIMERA** joue un kit de 199 sons. **FAMILY** fait jouer à chaque coup un son de la même famille ; **GRAFT** greffe
   l'attaque d'un son sur le corps d'un autre.
-- **BREAK** découpe vos boucles de batterie (**LOAD**, dix emplacements) : un slice par trig, et des fonctions
+- **BREAK** découpe des boucles de batterie (**LOAD**, six banques de dix) : vingt breaks d'usine rejoués par sa
+  propre batterie (F1, F2) et vos boucles (A à D, le tempo lu sur leurs coups), un slice par trig, et des fonctions
   aléatoires pour les hacher.
 - **CUBE** lit des tables d'ondes, les siennes ou vos banques WAV (**LOAD**).
 - **EPROM** fait défiler une ROM de 512 ondes de 8 bits au rythme d'un VCO analogique : l'adresse en trois chiffres (**A B C**), la synchro, la FM (jusqu'à la FM linéaire qui passe par zéro, **TZ**), une ligne de bits seule (**TAP**), et un balayage de l'adresse pendant la note (**SCAN**).
